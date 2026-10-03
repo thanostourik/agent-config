@@ -37,7 +37,8 @@ Two things to keep as they are:
 - `hooks/shared/<name>.json`: one hook for every tool with hooks, written once
   in a neutral shape that sync translates. See "Hooks" below.
 - `bin/<name>`: a script that hooks or skills call. Sync installs it into
-  `~/.local/bin/`, executable. `render-plan` needs `npx`, fetches `marked` and `$PLAN_PUBLISHER`
+  `~/.local/bin/`, executable. `squash-merge-pr` needs `git`, a logged-in `gh`, and `jq`.
+  `render-plan` needs `npx`, fetches `marked` and `$PLAN_PUBLISHER`
   through `npx` and a one-time login to the plan publisher (`$PLAN_PUBLISHER auth login`).
   `mcp-atlassian-start` takes a Jira URL, reads that login's username and
   password from Bitwarden, and execs `uvx mcp-atlassian`. It asks a `bw serve`
