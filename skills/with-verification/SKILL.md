@@ -58,7 +58,8 @@ gone. Delete the lock yourself as the last step, also when the run fails.
 Then read `<skill>/SKILL.md` and follow it. Its paths are relative to `<skill>`. The change
 to verify is this checkout's diff against its base.
 
-Give every `bin/verify` call this checkout, or it builds and diffs the main checkout:
+Set `APP_<NAME>` to this checkout on every `bin/verify` call. Otherwise `bin/verify` builds
+and diffs the main checkout:
 
 ```bash
 APP_SHOP="$(git rev-parse --show-toplevel)" <skill>/bin/verify affected
