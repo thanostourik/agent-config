@@ -8,7 +8,7 @@
 set -euo pipefail
 
 # gh colors --json output when CLICOLOR_FORCE is set, even if NO_COLOR is set and
-# stdout is a pipe. jq then rejects the escape codes. A caller such as Grok exports
+# stdout is a pipe. python3 then cannot parse it. A caller such as Grok exports
 # CLICOLOR_FORCE, so turn color off for every gh call this script makes.
 unset GH_FORCE_TTY
 export CLICOLOR_FORCE=0
@@ -38,7 +38,12 @@ finish() {
 trap finish EXIT
 
 field() {
-  jq -r ".$1" <<< "$pr"
+  python3 -c '
+import json, sys
+value = json.load(sys.stdin)
+for key in sys.argv[1].split("."):
+    value = value[key]
+print(value if isinstance(value, str) else json.dumps(value))' "$1" <<< "$pr"
 }
 
 step "checking the working tree"
@@ -56,8 +61,8 @@ selector=${1:-$(git branch --show-current)}
 # GitHub reports UNKNOWN while it is still computing mergeability, e.g. right after a push.
 for _ in 1 2 3 4 5; do
   pr=$(gh pr view "$selector" --repo "$repo" --json "$fields")
-  # Outside a conditional, so a payload jq cannot parse stops this step.
-  mergeable=$(jq -er .mergeable <<< "$pr")
+  # Outside a conditional, so a payload that is not JSON stops this step.
+  mergeable=$(field mergeable)
   [ "$mergeable" != UNKNOWN ] && break
   sleep 2
 done
@@ -68,10 +73,11 @@ number=$(field number)
 branch=$(field headRefName)
 head=$(field headRefOid)
 base=$(field baseRefName)
-stack=$(gh api "repos/$repo/pulls/$number" --jq '.stack // empty')
+stack=$(gh api "repos/$repo/pulls/$number" --jq '.stack // empty | "\(.base.ref) \(.number) \(.size > .position)"')
 [ "$(field state)" = OPEN ] || die "$url is not open"
 if [ -n "$stack" ]; then
-  [ "$base" = "$(jq -r .base.ref <<< "$stack")" ] || die "$url is stacked on $base; merge the PRs below it first: ${url%/pull/*}/stack/$(jq -r .number <<< "$stack")"
+  read -r stack_base stack_number stack_has_upper <<< "$stack"
+  [ "$base" = "$stack_base" ] || die "$url is stacked on $base; merge the PRs below it first: ${url%/pull/*}/stack/$stack_number"
 fi
 [ "$(field isCrossRepository)" = false ] || die "$url is from a fork"
 [ "$(field isDraft)" = false ] || die "$url is a draft"
@@ -81,10 +87,15 @@ base_worktree=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$b
 [ "$linked" = yes ] || [ -z "$base_worktree" ] || die "$base is checked out in $base_worktree, so this checkout cannot switch to it"
 [ "$(git branch --show-current)" = "$branch" ] || die "the current branch is not the PR's head branch ($branch)"
 [ "$(git rev-parse HEAD)" = "$head" ] || die "the local branch is not at the PR's head commit $head"
-[ "$(field mergeable)" = MERGEABLE ] || die "$url is not mergeable (mergeable: $(field mergeable))"
-unfinished=$(field statusCheckRollup | jq -r '(. // [])[]
-  | select((.status // "COMPLETED") != "COMPLETED" or ((.conclusion // .state) | IN("SUCCESS", "NEUTRAL", "SKIPPED") | not))
-  | "\(.name // .context): \(.conclusion // .state // .status)"')
+[ "$mergeable" = MERGEABLE ] || die "$url is not mergeable (mergeable: $mergeable)"
+unfinished=$(python3 -c '
+import json, sys
+for check in json.load(sys.stdin)["statusCheckRollup"] or []:
+    status = check.get("status") or "COMPLETED"
+    result = check.get("conclusion") or check.get("state")
+    if status != "COMPLETED" or result not in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+        name = check.get("name") or check.get("context")
+        print(f"{name}: {result or status}")' <<< "$pr")
 [ -z "$unfinished" ] || die $'checks are pending or failing:\n'"$unfinished"
 case $(field mergeStateStatus) in
   CLEAN | HAS_HOOKS) ;;
@@ -109,16 +120,17 @@ if [ -z "$stack" ]; then
   gh pr merge "$url" --repo "$repo" --squash --match-head-commit "$head" --subject "$subject" --body-file "$body_file"
 else
   # GitHub merges a stacked PR only through its asynchronous merge API.
-  result=$(jq -n --arg sha "$head" --arg title "$subject" --rawfile body "$body_file" \
-    '{merge_method: "squash", sha: $sha, commit_title: $title, commit_message: ($body | sub("\n+$"; ""))}' \
-    | gh api --method PUT "repos/$repo/pulls/$number/merge-async" --input -)
-  uuid=$(jq -r .details.uuid <<< "$result")
+  merge_state='.status, .details.message'
+  result=$(gh api --method PUT "repos/$repo/pulls/$number/merge-async" -f merge_method=squash -f sha="$head" \
+    -f commit_title="$subject" -f commit_message="$(< "$body_file")" --jq ".details.uuid, $merge_state")
+  { read -r uuid; read -r merge_status; read -r merge_message; } <<< "$result"
   for _ in $(seq 150); do
-    [ "$(jq -r .status <<< "$result")" = pending ] || break
+    [ "$merge_status" = pending ] || break
     sleep 2
-    result=$(gh api "repos/$repo/pulls/$number/merge-async/$uuid")
+    result=$(gh api "repos/$repo/pulls/$number/merge-async/$uuid" --jq "$merge_state")
+    { read -r merge_status; read -r merge_message; } <<< "$result"
   done
-  [ "$(jq -r .status <<< "$result")" = merged ] || die "GitHub did not merge the PR ($(jq -r '.status + ": " + .details.message' <<< "$result"))"
+  [ "$merge_status" = merged ] || die "GitHub did not merge the PR ($merge_status: $merge_message)"
 fi
 
 step "confirming the merge"
@@ -181,7 +193,7 @@ fi
 removed=
 [ "$linked" = no ] || removed=" The worktree $worktree is removed."
 echo "Merged $url as $merge_commit. Local $base is up to date; $branch is deleted locally and on origin.$removed"
-if [ -n "$stack" ] && [ "$(jq '.size > .position' <<< "$stack")" = true ]; then
+if [ -n "$stack" ] && [ "$stack_has_upper" = true ]; then
   echo "GitHub rebased the stacked PRs above it. In a checkout of one of them, update their local branches with: gh stack sync"
 fi
 while read -r dependent dependent_branch; do

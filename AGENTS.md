@@ -37,7 +37,7 @@ Two things to keep as they are:
 - `hooks/shared/<name>.json`: one hook for every tool with hooks, written once
   in a neutral shape that sync translates. See "Hooks" below.
 - `bin/<name>`: a script that hooks or skills call. Sync installs it into
-  `~/.local/bin/`, executable. `squash-merge-pr` needs `git`, a logged-in `gh`, and `jq`.
+  `~/.local/bin/`, executable. `squash-merge-pr` needs `git`, a logged-in `gh`, and Python.
   `usage-report` reads the Codex and Claude Code session logs and prints what
   each session and its subagents cost in tokens. It needs only Python.
   `verify-time` reads the Claude Code session logs and prints where the time
