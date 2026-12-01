@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""One-time GitHub SSH + Jira setup so both survive reboot with no prompt.
+
+After ~/.ssh/github has no passphrase and ~/.config/agent-config/jira-creds.json
+exists, a reboot needs nothing. Safe to run again; it is a no-op when already set.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    extra = sys.argv[1:]
+    git = subprocess.call([str(HERE / "github-ssh-unlock"), *extra])
+    jira_args = [a for a in extra if a != "--no-gui"]
+    jira = subprocess.call([str(HERE / "mcp-atlassian-start"), "--unlock", *jira_args])
+    raise SystemExit(git or jira)
+
+
+if __name__ == "__main__":
+    main()
