@@ -71,17 +71,18 @@ Two things to keep as they are:
   `/auth-gate`. Sync adds `--gate` when the instance sets `"gate": true`.
   `jira-cred-agent` (systemd user unit `jira-cred-agent`, `0600` Unix socket in
   `XDG_RUNTIME_DIR`) caches only the fetched Jira and gate logins in RAM.
-  Bitwarden is unlocked once per desktop session via a short-lived `bw unlock`
-  call, only those URLs are read, and Bitwarden is never left unlocked or
-  running. `systemctl --user stop jira-cred-agent` clears the cached
-  credentials from RAM and removes the socket; stopping `jira-mcp-<hash>` stops
+  Bitwarden is unlocked once via a short-lived `bw unlock`
+  call, only those URLs are read, and they are saved to
+  `~/.config/agent-config/jira-creds.json` (0600). Later boots load that file
+  into `jira-cred-agent` with no prompt. `systemctl --user stop jira-cred-agent` clears the RAM
+  cache and removes the socket; stopping `jira-mcp-<hash>` stops
   the persistent MCP daemon. When a Jira instance is configured, sync also
   writes `~/.config/agent-config/jira-urls` and the login autostart entry
   `~/.config/autostart/jira-vault-unlock.desktop`, which runs
-  `mcp-atlassian-start --unlock` to pre-cache the logins and warm up the
-  persistent daemon(s) at login, not in a thread's first turn. Desktops without
-  XDG autostart (a bare window manager) need that command in their own startup
-  config.
+  `session-unlock`. After the one-time setup, that command is a no-op.
+  `github-ssh-unlock` writes an unencrypted `~/.ssh/github` and
+  `~/.ssh/agent-config.conf` so git uses that key even when T3 started
+  at boot with the wrong `SSH_AUTH_SOCK`.
 - `config.defaults.json`: the shipped settings for skills, agents, hooks, and
   Jira MCP. The optional, gitignored `config.json` overrides single settings:
   sync merges objects key by key, and any other value replaces the shipped
