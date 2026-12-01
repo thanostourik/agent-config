@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Unlock GitHub SSH and Jira Bitwarden for this user session.
+"""One-time GitHub SSH + Jira setup so both survive reboot with no prompt.
 
-Run from an SSH TTY after a reboot, or from T3 with BW_PASSWORD and
-SSH_KEY_PASSPHRASE from the secret prompt. On the desktop it can open
-password windows. Does not restart T3.
+After ~/.ssh/github has no passphrase and ~/.config/agent-config/jira-creds.json
+exists, a reboot needs nothing. Safe to run again; it is a no-op when already set.
 """
 
 import subprocess

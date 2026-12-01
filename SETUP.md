@@ -18,17 +18,12 @@ missing.
    keep any settings already there. Do not commit that file. Do not
    create or rename Bitwarden items. Do not run `bw login`.
 3. `./sync --apply --replace-existing`
-4. Unlock once per boot. Do not restart T3.
-   - SSH or a local terminal: `session-unlock` (TTY prompts for the GitHub SSH
-     key passphrase and the Bitwarden master password).
-   - T3 Code: secret prompt for each, then
-     `SSH_KEY_PASSPHRASE=... github-ssh-unlock` and
-     `BW_PASSWORD=... mcp-atlassian-start --unlock`.
-   - Desktop login: autostart runs `session-unlock` and can open password
-     windows.
-   That caches Jira logins in `jira-cred-agent`, loads the GitHub key into
-   `github-ssh-agent`, and warms the sandboxed `mcp-atlassian` daemon.
-   Bitwarden locks again immediately afterward.
+4. One-time: `session-unlock` (or T3 secret prompt:
+   `SSH_KEY_PASSPHRASE=... github-ssh-unlock` and
+   `BW_PASSWORD=... mcp-atlassian-start --unlock`).
+   That writes an unencrypted `~/.ssh/github` (0600) and
+   `~/.config/agent-config/jira-creds.json` (0600, Jira and gate logins only).
+   After that, a reboot needs no command and no prompt. Bitwarden stays locked.
 5. When an instance sets `"gate": true`, the user adds a Bitwarden login whose
    URI is that Jira URL plus `/auth-gate`. Its username is the Authentik
    username and its password an Authentik app password, not the Jira account.

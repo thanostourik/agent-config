@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Connect a coding tool over stdio to a persistent, sandboxed mcp-atlassian.
 
-Credentials come from Bitwarden once per boot and are cached in RAM
-by jira-cred-agent (systemd user unit) on a private 0600 Unix socket. Bitwarden
-is locked again immediately after fetching only the configured Jira and gate
-logins, so the rest of the vault is never exposed to agents. Unlock with
-`session-unlock` or `mcp-atlassian-start --unlock` from an SSH TTY, or
-`BW_PASSWORD=... mcp-atlassian-start --unlock` from T3's secret prompt.
-A desktop Bitwarden window is only the fallback when those are unavailable.
+Credentials come from Bitwarden once, then from
+`~/.config/agent-config/jira-creds.json` (0600) on every boot. jira-cred-agent
+caches those Jira and gate logins in RAM on a private 0600 Unix socket.
+Bitwarden is locked again immediately after the first fetch, so the rest of
+the vault is never exposed to agents. After that file exists, reboot needs
+no prompt and no extra command.
 
 Each configured Jira instance runs as one persistent systemd user unit
 (jira-mcp-<hash>) hosting a version-pinned mcp-atlassian inside a bwrap sandbox
@@ -101,7 +100,55 @@ def cache_get(sock_path, url):
     return None
 
 
-def start_agent(sock_path):
+def creds_file(home):
+    return Path(home) / ".config/agent-config/jira-creds.json"
+
+
+def load_disk_creds(home):
+    path = creds_file(home)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for url, entry in data.items():
+        if (isinstance(url, str) and isinstance(entry, dict)
+                and isinstance(entry.get("username"), str)
+                and isinstance(entry.get("password"), str)
+                and entry["username"] and entry["password"]):
+            out[url] = {"username": entry["username"], "password": entry["password"]}
+    return out
+
+
+def save_disk_creds(home, items):
+    path = creds_file(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = load_disk_creds(home)
+    existing.update(items)
+    tmp = path.with_suffix(".tmp")
+    old_umask = os.umask(0o177)
+    try:
+        tmp.write_text(json.dumps(existing) + "\n", encoding="utf-8")
+        tmp.replace(path)
+        path.chmod(0o600)
+    finally:
+        os.umask(old_umask)
+
+
+def load_disk_into_agent(sock_path, home):
+    items = load_disk_creds(home)
+    if not items:
+        return
+    res = agent_call(sock_path, {"op": "put", "items": items})
+    if not res.get("ok"):
+        die(f"Failed to load Jira credentials from disk: {res.get('error', 'unknown error')}")
+
+
+def start_agent(sock_path, home):
     need("systemd-run", "systemctl")
     subprocess.run(
         ["systemctl", "--user", "stop", "jira-cred-agent.service"],
@@ -125,6 +172,7 @@ def start_agent(sock_path):
     )
     for _ in range(50):
         if agent_alive(sock_path):
+            load_disk_into_agent(sock_path, home)
             return
         time.sleep(0.1)
     die("Jira credential agent did not start. See: journalctl --user -u jira-cred-agent")
@@ -317,7 +365,8 @@ def bw_lookup_one(session, url, exact):
     return user, password
 
 
-def ensure_cached(sock_path, lock_path, targets, sync_first=False, allow_gui=False):
+def ensure_cached(sock_path, lock_path, targets, sync_first=False, allow_gui=False, home=None):
+    home = Path(home) if home else Path(os.environ.get("HOME") or Path.home())
     missing = [(url, exact) for url, exact in targets if cache_get(sock_path, url) is None]
     if not missing:
         return {url: cache_get(sock_path, url) for url, _ in targets}
@@ -326,7 +375,9 @@ def ensure_cached(sock_path, lock_path, targets, sync_first=False, allow_gui=Fal
     with open(lock_path, "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         if not agent_alive(sock_path):
-            start_agent(sock_path)
+            start_agent(sock_path, home)
+        else:
+            load_disk_into_agent(sock_path, home)
         missing = [(url, exact) for url, exact in targets if cache_get(sock_path, url) is None]
         if missing:
             session = bw_unlock(allow_gui=allow_gui)
@@ -350,6 +401,7 @@ def ensure_cached(sock_path, lock_path, targets, sync_first=False, allow_gui=Fal
             res = agent_call(sock_path, {"op": "put", "items": fetched})
             if not res.get("ok"):
                 die(f"Failed to cache Jira credentials: {res.get('error', 'unknown error')}")
+            save_disk_creds(home, fetched)
 
     return {url: cache_get(sock_path, url) for url, _ in targets}
 

@@ -31,12 +31,7 @@
 
 ## Remote GitHub and Jira unlock
 
-GitHub SSH and Jira MCP secrets are locked after a reboot until this user session is unlocked.
-Do not restart `t3code.service`.
-
-- SSH or a local terminal: `session-unlock`
-- T3 Code: `request_secret` for the GitHub SSH key passphrase and the Bitwarden master password, then `SSH_KEY_PASSPHRASE=... github-ssh-unlock` and `BW_PASSWORD=... mcp-atlassian-start --unlock`
-- Desktop login: autostart runs `session-unlock`
+After one-time `session-unlock` (or `github-ssh-unlock` + `mcp-atlassian-start --unlock`), git and Jira survive reboot with no command and no prompt. Do not restart `t3code.service`. If git or Jira is still locked, that one-time setup did not finish: run those commands, using `request_secret` in T3.
 
 ## Plans & AI workflow artifacts
 

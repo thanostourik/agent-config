@@ -342,6 +342,18 @@ os.execv(args[idx], args[idx:])
         self.assertEqual(self.zenity_calls(), 0)
         self.assertFalse(self.env_out.exists())
 
+    def test_disk_creds_skip_bitwarden(self):
+        creds = self.root / ".config/agent-config/jira-creds.json"
+        creds.parent.mkdir(parents=True)
+        creds.write_text(json.dumps({
+            "https://jira.example.com": {"username": "jira-user", "password": "jira-password"},
+        }))
+        creds.chmod(0o600)
+        self.run_helper()
+        self.assertEqual(self.zenity_calls(), 0)
+        self.assertEqual(self.bw_calls(), [])
+        self.assertEqual(json.loads(self.env_out.read_text())["JIRA_API_TOKEN"], "jira-password")
+
     def test_wrong_env_password_fails_without_retry(self):
         result = self.run_helper(expected=1, extra_env={"BW_PASSWORD": "typo"})
         self.assertIn("BW_PASSWORD was rejected", result.stderr)
