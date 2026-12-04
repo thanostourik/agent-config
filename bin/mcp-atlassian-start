@@ -817,7 +817,11 @@ def bridge_stdio(home, runtime, url, gate, local_address):
         nonlocal state, conn, local_address
         for attempt in range(2):
             try:
-                conn.request("POST", state["path"], body=payload, headers=headers)
+                # The daemon refuses a Host other than its own address, and the
+                # connection may go to it under another name.
+                host = f"127.0.0.1:{state['port']}"
+                conn.request("POST", state["path"], body=payload,
+                             headers={**headers, "Host": host})
                 resp = conn.getresponse()
                 return resp.status, resp.getheader("Content-Type") or "", resp.read()
             except (http.client.HTTPException, OSError):
