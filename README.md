@@ -93,7 +93,7 @@ foblet.
 To switch an instance to foblet, add `"foblet": true` to it in `config.json`:
 
 ```json
-{ "mcp": { "jira": { "instances": { "work": { "url": "https://jira.example.com", "foblet": true } } } } }
+{ "mcp": { "jira": { "instances": { "work": { "url": "<Jira URL>", "foblet": true } } } } }
 ```
 
 Then run `./sync --apply`. To switch back, remove `"foblet": true` and run it again.

@@ -72,9 +72,10 @@ Two things to keep as they are:
   Pass `--foblet` instead when foblet holds the logins. foblet is a background
   service that runs as its own Linux user and offers a local address,
   `http://127.0.0.1:<port>`, that forwards to Jira with the logins added.
-  `mcp-atlassian-start` finds the port in `/etc/foblet/foblet.toml` (or the file
-  `FOBLET_CONFIG` names), in the `[address.<name>]` block whose `upstream` is the
-  Jira URL. It points `mcp-atlassian` at that address with
+  `mcp-atlassian-start` finds the port in `/etc/foblet/foblet.toml`, in the
+  `[address.<name>]` block whose `upstream` is the Jira URL. `FOBLET_CONFIG`
+  names another file for tests and runs by hand; sync does not pass it to the
+  tools. It points `mcp-atlassian` at that address with
   `ATLASSIAN_EXTERNAL_AUTH_ENABLE=true`, so `mcp-atlassian` holds and sends no
   login. Bitwarden, `jira-cred-agent`, and `jira-gate-proxy` are not used for
   that instance. If foblet is not installed, not running, or has no address for

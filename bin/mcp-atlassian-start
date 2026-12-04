@@ -494,9 +494,6 @@ def foblet_local_address(url):
         port = address.get("port")
         if type(port) is not int or not 0 < port < 65536:
             die(f"mcp-atlassian-start: the address for {url} in {path} has no valid port.")
-        if not tcp_ready(port):
-            die(f"mcp-atlassian-start: foblet is not running: nothing answers on "
-                f"http://127.0.0.1:{port}.")
         return f"http://127.0.0.1:{port}"
     die(f"mcp-atlassian-start: foblet has no local address for {url}: "
         f"{path} needs an [address.<name>] block with that upstream.")
@@ -712,6 +709,7 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
 def ensure_daemon(home, runtime, url, gate, foblet=False):
     # Read again on every call: after foblet moves to another port, every open
     # thread must agree on the new one, or they replace each other's daemon.
+    # No check here that foblet answers: an open thread must outlive a foblet restart.
     local_address = foblet_local_address(url) if foblet else ""
     key = instance_key(url, gate, foblet)
     files_dir = files_dir_for(home)
@@ -893,6 +891,12 @@ def main():
     option = args[1] if len(args) == 2 else None
     if len(args) > 2 or option not in (None, "--gate", "--foblet"):
         die(USAGE)
+
+    if option == "--foblet":
+        local_address = foblet_local_address(url)
+        if not tcp_ready(urllib.parse.urlsplit(local_address).port):
+            die(f"mcp-atlassian-start: foblet is not running: nothing answers on "
+                f"{local_address}.")
 
     bridge_stdio(home, runtime, url, option == "--gate", option == "--foblet")
 

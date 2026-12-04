@@ -54,7 +54,7 @@ instance on Bitwarden.
 
    ```toml
    [address.jira]
-   upstream = "https://jira.example.com"
+   upstream = "<Jira URL>"
    port = 7411
    login = "jira-session"
    gate = "authentik"
@@ -75,22 +75,20 @@ instance on Bitwarden.
    `mcp-atlassian-start <Jira URL> --foblet < /dev/null`. It prints nothing
    when the address is there and answers. Otherwise it prints one line that
    says what is missing: foblet is not installed, foblet is not running, or
-   foblet has no address for that URL. This does not log in to Jira. To check
-   the login too, read one Jira issue in a new agent session.
+   foblet has no address for that URL. The first run also downloads
+   `mcp-atlassian`. If it prints `Jira MCP daemon did not start`, run it again.
+   This does not log in to Jira. To check the login too, read one Jira issue in
+   a new agent session.
 
 ### Switch an instance
 
 To foblet: add `"foblet": true` to the instance and run `./sync --apply`. When
 no instance uses Bitwarden any more, sync also removes the login autostart
 entry. The instance's old login is still on the machine, where an agent can read
-it. Remove it right after the switch:
+it. Remove it right after the switch, in this order:
 
-1. Stop the programs that hold logins in memory. They start again by themselves
-   on the next use:
-
-   ```
-   systemctl --user stop jira-cred-agent.service 'jira-mcp-*.service'
-   ```
+1. Close the agent sessions that were open before the switch. They still use
+   the old way and would load the old login again.
 2. Delete the copy on disk. When no instance uses Bitwarden any more:
 
    ```
@@ -98,11 +96,18 @@ it. Remove it right after the switch:
    ```
 
    When another instance still uses Bitwarden, delete only this instance's
-   entries. Write the Jira URL exactly as `config.json` has it:
+   two entries. `<Jira URL>` is the URL exactly as `config.json` has it.
+   `<gate URL>` is the same URL without a `/` at the end, plus `/auth-gate`:
 
    ```
    f=~/.config/agent-config/jira-creds.json
-   (umask 177 && jq 'del(.["<Jira URL>"], .["<Jira URL>/auth-gate"])' "$f" > "$f.new") && mv "$f.new" "$f"
+   (umask 177 && jq 'del(.["<Jira URL>"], .["<gate URL>"])' "$f" > "$f.new") && mv "$f.new" "$f"
+   ```
+3. Stop the programs that hold logins in memory. They start again by themselves
+   on the next use, without the deleted login:
+
+   ```
+   systemctl --user stop jira-cred-agent.service 'jira-mcp-*.service'
    ```
 
 Back to Bitwarden: remove `"foblet": true` and run `./sync --apply`. If
