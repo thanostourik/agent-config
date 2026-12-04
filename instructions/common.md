@@ -33,6 +33,16 @@
 
 After one-time `session-unlock` (or `github-ssh-unlock` + `mcp-atlassian-start --unlock`), git and Jira survive reboot with no command and no prompt. Do not restart `t3code.service`. If git or Jira is still locked, that one-time setup did not finish: run those commands, using `request_secret` in T3.
 
+## foblet
+
+On a machine where `/etc/foblet/foblet.toml` exists, foblet holds the credentials. It is a
+background service that runs as its own Linux user. There, `ssh`, `git` and Jira just work, with no
+unlock step, so the section above does not apply. You can use the credentials but you cannot read
+them, and you must not try. Adding or changing a credential is my job: I run
+`sudo foblet set ...` or change it in the password manager. Never run `sudo foblet` yourself. If
+`ssh`, `git` or Jira fails on such a machine, run `foblet status`, tell me what it says is missing,
+and stop.
+
 ## Plans & AI workflow artifacts
 
 - Plans are files directly in `.plans/` (no subfolders), named `YYYY-MM-DD-short-slug.md`, and are

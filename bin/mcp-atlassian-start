@@ -17,6 +17,10 @@ milliseconds instead of booting Python and FastMCP on every thread.
 With --gate, jira-gate-proxy handles the Authentik gate and Jira session
 cookies. mcp-atlassian receives only a random per-session token and never sees
 the real Jira or Authentik passwords.
+
+With --foblet, none of the above is used. foblet holds the logins and offers a
+local address for the Jira URL in /etc/foblet/foblet.toml. mcp-atlassian talks
+to that address with no login, and foblet adds it.
 """
 
 import fcntl
@@ -32,6 +36,7 @@ import socket
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.parse
 from pathlib import Path
 
@@ -472,13 +477,38 @@ def build_sandbox_cmd(home, extra_args, offline=True):
     return cmd
 
 
-def build_mcp_env(jira_url, jira_user, jira_token, files_dir):
+def foblet_local_address(url):
+    path = Path(os.environ.get("FOBLET_CONFIG") or "/etc/foblet/foblet.toml")
+    try:
+        config = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        die(f"mcp-atlassian-start: foblet is not installed: {path} is missing.")
+    except tomllib.TOMLDecodeError as error:
+        die(f"mcp-atlassian-start: {path} is not valid TOML: {error}")
+    for address in config.get("address", {}).values():
+        if norm(address.get("upstream", "")) != norm(url):
+            continue
+        port = address.get("port")
+        if not isinstance(port, int):
+            die(f"mcp-atlassian-start: the address for {url} in {path} has no port.")
+        if not tcp_ready(port):
+            die(f"mcp-atlassian-start: foblet is not running: nothing answers on "
+                f"http://127.0.0.1:{port}.")
+        return f"http://127.0.0.1:{port}"
+    die(f"mcp-atlassian-start: foblet has no local address for {url}: "
+        f"{path} needs an [address.<name>] block with that upstream.")
+
+
+def basic_login(jira_user, jira_token):
+    return {"JIRA_USERNAME": jira_user, "JIRA_API_TOKEN": jira_token}
+
+
+def build_mcp_env(jira_url, login, files_dir):
     env = {
         "PATH": os.environ["PATH"],
         "HOME": os.environ["HOME"],
         "JIRA_URL": jira_url,
-        "JIRA_USERNAME": jira_user,
-        "JIRA_API_TOKEN": jira_token,
+        **login,
         "ALLOW_GLOBAL_CRED_FALLBACK": "true",
         "MCP_ATLASSIAN_FILES_DIR": str(files_dir),
     }
@@ -534,8 +564,8 @@ def start_gate_proxy(url, jira_user, jira_password, gate_user, gate_password, pr
         os.close(read_fd)
 
 
-def instance_key(url, gate):
-    tag = f"{norm(url)}|{'gate' if gate else 'direct'}"
+def instance_key(url, gate, local_address):
+    tag = f"{norm(url)}|{'foblet' if local_address else 'gate' if gate else 'direct'}"
     return hashlib.sha256(tag.encode("utf-8")).hexdigest()[:12]
 
 
@@ -557,7 +587,7 @@ def tcp_ready(port):
         return False
 
 
-def read_daemon_state(state_path, files_dir):
+def read_daemon_state(state_path, files_dir, local_address):
     if not state_path.is_file():
         return None
     try:
@@ -568,7 +598,8 @@ def read_daemon_state(state_path, files_dir):
             or data.get("spec") != MCP_ATLASSIAN_SPEC
             or data.get("files_dir") != str(files_dir)
             or not isinstance(data.get("port"), int)
-            or not isinstance(data.get("path"), str)):
+            or not isinstance(data.get("path"), str)
+            or (local_address and data.get("proxy_url") != local_address)):
         return None
     if not tcp_ready(data["port"]):
         return None
@@ -612,29 +643,34 @@ def launch_mcp_http(home, mcp_env, port, mcp_path):
     die("mcp-atlassian HTTP daemon did not become ready.")
 
 
-def serve_daemon(home, runtime, url, gate, state_path):
-    sock_path = runtime / "jira-cred-agent.sock"
-    lock_path = runtime / "jira-cred-agent.lock"
-    gate_url = f"{url.rstrip('/')}/auth-gate"
+def cred_targets(url, gate):
     targets = [(url, False)]
     if gate:
-        targets.append((gate_url, True))
+        targets.append((f"{url.rstrip('/')}/auth-gate", True))
+    return targets
 
-    cached = ensure_cached(sock_path, lock_path, targets)
-    jira_user, jira_password = cached[url]
 
+def serve_daemon(home, runtime, url, gate, local_address, state_path):
     files_dir = files_dir_for(home)
     proxy = None
-    proxy_url = ""
-    if gate:
-        gate_user, gate_password = cached[gate_url]
-        proxy_token = secrets.token_urlsafe(32)
-        proxy, proxy_url = start_gate_proxy(
-            url, jira_user, jira_password, gate_user, gate_password, proxy_token
-        )
-        mcp_env = build_mcp_env(proxy_url, jira_user, proxy_token, files_dir)
+    proxy_url = local_address
+    if local_address:
+        mcp_env = build_mcp_env(
+            local_address, {"ATLASSIAN_EXTERNAL_AUTH_ENABLE": "true"}, files_dir)
     else:
-        mcp_env = build_mcp_env(url, jira_user, jira_password, files_dir)
+        cached = ensure_cached(
+            runtime / "jira-cred-agent.sock", runtime / "jira-cred-agent.lock",
+            cred_targets(url, gate))
+        jira_user, jira_password = cached[url]
+        if gate:
+            gate_user, gate_password = cached[f"{url.rstrip('/')}/auth-gate"]
+            proxy_token = secrets.token_urlsafe(32)
+            proxy, proxy_url = start_gate_proxy(
+                url, jira_user, jira_password, gate_user, gate_password, proxy_token
+            )
+            mcp_env = build_mcp_env(proxy_url, basic_login(jira_user, proxy_token), files_dir)
+        else:
+            mcp_env = build_mcp_env(url, basic_login(jira_user, jira_password), files_dir)
 
     port = free_port()
     mcp_path = "/mcp/" + secrets.token_urlsafe(32)
@@ -670,28 +706,25 @@ def serve_daemon(home, runtime, url, gate, state_path):
     raise SystemExit(code)
 
 
-def ensure_daemon(home, runtime, url, gate):
-    key = instance_key(url, gate)
+def ensure_daemon(home, runtime, url, gate, local_address=""):
+    key = instance_key(url, gate, local_address)
     files_dir = files_dir_for(home)
     state_path = runtime / f"jira-mcp-{key}.json"
-    state = read_daemon_state(state_path, files_dir)
+    state = read_daemon_state(state_path, files_dir, local_address)
     if state is not None:
         return state
 
     need("systemd-run", "systemctl", "uvx", "bwrap")
-    sock_path = runtime / "jira-cred-agent.sock"
-    cred_lock = runtime / "jira-cred-agent.lock"
-    gate_url = f"{url.rstrip('/')}/auth-gate"
-    targets = [(url, False)]
-    if gate:
-        targets.append((gate_url, True))
-    ensure_cached(sock_path, cred_lock, targets)
+    if not local_address:
+        ensure_cached(
+            runtime / "jira-cred-agent.sock", runtime / "jira-cred-agent.lock",
+            cred_targets(url, gate))
 
     lock_path = runtime / f"jira-mcp-{key}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
-        state = read_daemon_state(state_path, files_dir)
+        state = read_daemon_state(state_path, files_dir, local_address)
         if state is not None:
             return state
         unit = f"jira-mcp-{key}"
@@ -703,7 +736,9 @@ def ensure_daemon(home, runtime, url, gate):
         )
         state_path.unlink(missing_ok=True)
         serve_args = [str(Path(__file__).resolve()), "--serve", url]
-        if gate:
+        if local_address:
+            serve_args.extend(["--foblet-address", local_address])
+        elif gate:
             serve_args.append("--gate")
         serve_args.extend(["--state-file", str(state_path)])
         subprocess.run(
@@ -720,7 +755,7 @@ def ensure_daemon(home, runtime, url, gate):
         )
         deadline = time.monotonic() + 30.0
         while time.monotonic() < deadline:
-            state = read_daemon_state(state_path, files_dir)
+            state = read_daemon_state(state_path, files_dir, local_address)
             if state is not None:
                 return state
             time.sleep(0.05)
@@ -745,8 +780,8 @@ def extract_sse_payloads(body):
     return payloads
 
 
-def bridge_stdio(home, runtime, url, gate):
-    state = ensure_daemon(home, runtime, url, gate)
+def bridge_stdio(home, runtime, url, gate, local_address):
+    state = ensure_daemon(home, runtime, url, gate, local_address)
     conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
     headers = {
         "Content-Type": "application/json",
@@ -764,7 +799,7 @@ def bridge_stdio(home, runtime, url, gate):
                 conn.close()
                 if attempt == 1:
                     raise
-                state = ensure_daemon(home, runtime, url, gate)
+                state = ensure_daemon(home, runtime, url, gate, local_address)
                 conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
 
     try:
@@ -792,10 +827,17 @@ def bridge_stdio(home, runtime, url, gate):
         conn.close()
 
 
+USAGE = "usage: mcp-atlassian-start <jira-url> [--gate | --foblet] | --unlock [<url> ...]"
+SERVE_USAGE = (
+    "usage: mcp-atlassian-start --serve <jira-url> [--gate | --foblet-address <url>] "
+    "--state-file <path>"
+)
+
+
 def main():
     args = sys.argv[1:]
     if not args:
-        die("usage: mcp-atlassian-start <jira-url> [--gate] | --unlock [<url> ...]")
+        die(USAGE)
 
     home, runtime = setup_env()
     sock_path = runtime / "jira-cred-agent.sock"
@@ -804,23 +846,27 @@ def main():
     if args[0] == "--serve":
         rest = args[1:]
         if not rest:
-            die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
+            die(SERVE_USAGE)
         url = rest[0]
         gate = False
+        local_address = ""
         state_file = None
         i = 1
         while i < len(rest):
             if rest[i] == "--gate":
                 gate = True
                 i += 1
+            elif rest[i] == "--foblet-address" and i + 1 < len(rest):
+                local_address = rest[i + 1]
+                i += 2
             elif rest[i] == "--state-file" and i + 1 < len(rest):
                 state_file = Path(rest[i + 1])
                 i += 2
             else:
-                die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
+                die(SERVE_USAGE)
         if state_file is None:
-            die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
-        serve_daemon(home, runtime, url, gate, state_file)
+            die(SERVE_USAGE)
+        serve_daemon(home, runtime, url, gate, local_address, state_file)
         return
 
     if args[0] == "--unlock":
@@ -839,12 +885,15 @@ def main():
 
     url = args[0]
     gate = False
+    local_address = ""
     if len(args) == 2 and args[1] == "--gate":
         gate = True
+    elif len(args) == 2 and args[1] == "--foblet":
+        local_address = foblet_local_address(url)
     elif len(args) != 1:
-        die("usage: mcp-atlassian-start <jira-url> [--gate] | --unlock [<url> ...]")
+        die(USAGE)
 
-    bridge_stdio(home, runtime, url, gate)
+    bridge_stdio(home, runtime, url, gate, local_address)
 
 
 if __name__ == "__main__":

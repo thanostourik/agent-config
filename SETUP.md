@@ -5,11 +5,23 @@ after that. Add a section when something new needs steps beyond `./sync`.
 
 ## Jira MCP
 
-Needs systemd and these commands installed: `bw`
-(Bitwarden CLI, already logged in with `bw login`), `uvx`, `bwrap` (bubblewrap),
-`python3`, `systemd-run`, and `systemctl`. Desktop unlock also needs `zenity`
-and `setpriv`. `mcp-atlassian-start` stops with a message naming any that is
-missing.
+`mcp-atlassian-start` runs the Jira MCP server. It gets the Jira login in one of
+two ways, set for each Jira instance in `config.json`:
+
+- **Bitwarden**, the default. The login is read from Bitwarden once and saved in
+  a file only the user can open.
+- **foblet**, with `"foblet": true` on the instance. foblet is a background
+  service that runs as its own Linux user and holds the logins. Agents can use
+  Jira but cannot read the login. That instance uses no Bitwarden.
+
+Both ways need systemd and these commands installed: `uvx`, `bwrap`
+(bubblewrap), `python3`, `systemd-run`, and `systemctl`. `mcp-atlassian-start`
+stops with a message naming any that is missing.
+
+### With Bitwarden (the default)
+
+Also needs `bw` (Bitwarden CLI, already logged in with `bw login`). Desktop
+unlock also needs `zenity` and `setpriv`.
 
 1. If `config.json` is missing, create it containing `{}`.
 2. Ask for each Jira URL unless the user already gave it. Add each instance
@@ -29,6 +41,58 @@ missing.
    username and its password an Authentik app password, not the Jira account.
    When Authentik no longer sits in front of Jira, set `"gate": false` and run
    `./sync --apply` again.
+
+### With foblet
+
+Needs foblet installed and running. There is no `bw`, no unlock step, and no
+login prompt.
+
+1. foblet must offer a local address for the Jira URL. That is a block in
+   `/etc/foblet/foblet.toml` whose `upstream` is the Jira URL:
+
+   ```toml
+   [address.jira]
+   upstream = "https://jira.example.com"
+   port = 7411
+   login = "jira-session"
+   gate = "authentik"
+   ```
+
+   A human writes that block and saves the Jira login in foblet, as foblet's
+   README says. If the block is missing, stop and tell the user. Do not edit
+   that file and do not run `sudo foblet`.
+2. If `config.json` is missing, create it containing `{}`. Add the instance
+   with `"foblet": true`, and keep any settings already there:
+   `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`.
+   `url` must be the same as the block's `upstream`. Upper and lower case and a
+   `/` at the end do not matter. Do not repeat the port: `mcp-atlassian-start`
+   reads it from foblet's file. `gate` is ignored for this instance, because
+   foblet's own file says whether Authentik sits in front of Jira.
+3. `./sync --apply --replace-existing`
+4. Check it: `mcp-atlassian-start <Jira URL> --foblet < /dev/null`. It prints
+   nothing when all is well. Otherwise it prints one line that says what is
+   missing: foblet is not installed, foblet is not running, or foblet has no
+   address for that URL.
+
+### Switch an instance
+
+To foblet: add `"foblet": true` to the instance and run `./sync --apply`. When
+no instance uses Bitwarden any more, sync also removes the login autostart
+entry. The old login is still on the machine, where an agent can read it. Remove
+it once no instance uses Bitwarden:
+
+```
+systemctl --user stop jira-cred-agent.service 'jira-mcp-*.service'
+rm ~/.config/agent-config/jira-creds.json
+```
+
+The first command stops the programs that hold the login in memory. The Jira MCP
+server starts again by itself on the next use. The second deletes the copy on
+disk.
+
+Back to Bitwarden: remove `"foblet": true` and run `./sync --apply`. If
+`~/.config/agent-config/jira-creds.json` is gone, do step 4 of the Bitwarden
+steps again.
 
 ## Peer review
 

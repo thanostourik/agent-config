@@ -69,6 +69,17 @@ Two things to keep as they are:
   proxy localhost links back into Jira links. The Authentik username and app
   password are a second Bitwarden login whose URI is the Jira URL plus
   `/auth-gate`. Sync adds `--gate` when the instance sets `"gate": true`.
+  Pass `--foblet` instead when foblet holds the logins. foblet is a background
+  service that runs as its own Linux user and offers a local address,
+  `http://127.0.0.1:<port>`, that forwards to Jira with the logins added.
+  `mcp-atlassian-start` finds the port in `/etc/foblet/foblet.toml` (or the file
+  `FOBLET_CONFIG` names), in the `[address.<name>]` block whose `upstream` is the
+  Jira URL. It points `mcp-atlassian` at that address with
+  `ATLASSIAN_EXTERNAL_AUTH_ENABLE=true`, so `mcp-atlassian` holds and sends no
+  login. Bitwarden, `jira-cred-agent`, and `jira-gate-proxy` are not used for
+  that instance. If foblet is not installed, not running, or has no address for
+  the URL, the script stops with one line that says which. Sync adds `--foblet`
+  when the instance sets `"foblet": true`.
   `jira-cred-agent` (systemd user unit `jira-cred-agent`, `0600` Unix socket in
   `XDG_RUNTIME_DIR`) caches only the fetched Jira and gate logins in RAM.
   Bitwarden is unlocked once via a short-lived `bw unlock`
@@ -76,7 +87,7 @@ Two things to keep as they are:
   `~/.config/agent-config/jira-creds.json` (0600). Later boots load that file
   into `jira-cred-agent` with no prompt. `systemctl --user stop jira-cred-agent` clears the RAM
   cache and removes the socket; stopping `jira-mcp-<hash>` stops
-  the persistent MCP daemon. When a Jira instance is configured, sync also
+  the persistent MCP daemon. When a Jira instance that uses Bitwarden is configured, sync also
   writes `~/.config/agent-config/jira-urls` and the login autostart entry
   `~/.config/autostart/jira-vault-unlock.desktop`, which runs
   `session-unlock`. After the one-time setup, that command is a no-op.
@@ -100,6 +111,9 @@ Two things to keep as they are:
   `mcp.jira.instances` holds Jira URLs. It is empty in `config.defaults.json`;
   add instances only in `config.json`. `"gate": true` on an instance adds
   `--gate`. A missing `gate` and `"gate": false` keep the direct connection.
+  `"foblet": true` on an instance adds `--foblet` instead: foblet holds the
+  login and Bitwarden is not used. `gate` is then ignored. A missing `foblet`
+  and `"foblet": false` keep Bitwarden.
   One instance is installed as MCP
   server `jira`; two or more use the instance keys. An instance key starts
   with a letter and uses only letters, digits, `_`, and `-`. Sync merges those
