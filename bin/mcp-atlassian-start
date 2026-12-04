@@ -503,7 +503,7 @@ def foblet_answers(local_address):
     port = urllib.parse.urlsplit(local_address).port
     # foblet may be restarting, or still starting after a boot
     deadline = time.monotonic() + 5.0
-    while not tcp_ready(port):
+    while machine_host(port) is None:
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.2)
@@ -589,25 +589,29 @@ def free_port():
         sock.close()
 
 
-def tcp_ready(port):
+def tcp_ready(port, host="127.0.0.1"):
     try:
-        conn = socket.create_connection(("127.0.0.1", port), timeout=0.5)
+        conn = socket.create_connection((host, port), timeout=0.5)
         conn.close()
         return True
     except OSError:
         return False
 
 
-def daemon_host(port):
-    # systemd runs the daemon outside any network namespace this thread is in. A
-    # sandboxed session (a container, a TourikOS world) has its own 127.0.0.1 and
-    # reaches the machine's own under the second name.
-    for host in ("127.0.0.1", "host.docker.internal"):
-        try:
-            socket.create_connection((host, port), timeout=0.5).close()
-            return host
-        except OSError:
-            continue
+def machine_host(port):
+    if tcp_ready(port):
+        return "127.0.0.1"
+    # The daemon and foblet run outside any sandbox this thread is in. A TourikOS
+    # session has its own 127.0.0.1, and its /etc/hosts names the machine's.
+    # Only that file is asked, never DNS, which could name any machine.
+    try:
+        lines = Path("/etc/hosts").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split("#")[0].split()
+        if "host.docker.internal" in fields[1:] and tcp_ready(port, fields[0]):
+            return fields[0]
     return None
 
 
@@ -625,7 +629,7 @@ def read_daemon_state(state_path, files_dir, local_address):
             or not isinstance(data.get("path"), str)
             or (local_address and data.get("proxy_url") != local_address)):
         return None
-    data["host"] = daemon_host(data["port"])
+    data["host"] = machine_host(data["port"])
     if data["host"] is None:
         return None
     return data
