@@ -598,6 +598,19 @@ def tcp_ready(port):
         return False
 
 
+def daemon_host(port):
+    # systemd runs the daemon outside any network namespace this thread is in. A
+    # sandboxed session (a container, a TourikOS world) has its own 127.0.0.1 and
+    # reaches the machine's own under the second name.
+    for host in ("127.0.0.1", "host.docker.internal"):
+        try:
+            socket.create_connection((host, port), timeout=0.5).close()
+            return host
+        except OSError:
+            continue
+    return None
+
+
 def read_daemon_state(state_path, files_dir, local_address):
     if not state_path.is_file():
         return None
@@ -612,7 +625,8 @@ def read_daemon_state(state_path, files_dir, local_address):
             or not isinstance(data.get("path"), str)
             or (local_address and data.get("proxy_url") != local_address)):
         return None
-    if not tcp_ready(data["port"]):
+    data["host"] = daemon_host(data["port"])
+    if data["host"] is None:
         return None
     return data
 
@@ -793,7 +807,7 @@ def extract_sse_payloads(body):
 
 def bridge_stdio(home, runtime, url, gate, local_address):
     state = ensure_daemon(home, runtime, url, gate, local_address)
-    conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
+    conn = http.client.HTTPConnection(state["host"], state["port"], timeout=120)
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
@@ -815,7 +829,7 @@ def bridge_stdio(home, runtime, url, gate, local_address):
                     # daemon. A foblet file that is broken right now changes nothing.
                     local_address = find_foblet_address(url)[0] or local_address
                 state = ensure_daemon(home, runtime, url, gate, local_address)
-                conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
+                conn = http.client.HTTPConnection(state["host"], state["port"], timeout=120)
 
     try:
         for raw_line in sys.stdin.buffer:
