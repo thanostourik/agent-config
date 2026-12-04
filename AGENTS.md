@@ -59,7 +59,10 @@ Two things to keep as they are:
   for staging Jira attachments.
   The daemon listens on `127.0.0.1` at a random secret path stored in a `0600`
   state file in `XDG_RUNTIME_DIR`, so thread starts connect in milliseconds
-  instead of booting Python and FastMCP on every thread. Pass `--gate` when
+  instead of booting Python and FastMCP on every thread. systemd runs the
+  daemon outside any sandbox a thread is in. A thread with its own `127.0.0.1`
+  (a container, a TourikOS session) reaches it as `host.docker.internal`.
+  Pass `--gate` when
   Authentik sits in front of that Jira and deletes the Authorization header.
   The flag starts `jira-gate-proxy`, which sends the Authentik username and app
   password in that header, logs in to Jira lazily on the first request with the
