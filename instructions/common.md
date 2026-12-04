@@ -35,13 +35,13 @@ After one-time `session-unlock` (or `github-ssh-unlock` + `mcp-atlassian-start -
 
 ## foblet
 
-On a machine where `/etc/foblet/foblet.toml` exists, foblet holds the credentials. It is a
-background service that runs as its own Linux user. There, `ssh`, `git` and Jira just work, with no
-unlock step, so the section above does not apply. You can use the credentials but you cannot read
-them, and you must not try. Adding or changing a credential is my job: I run
-`sudo foblet set ...` or change it in the password manager. Never run `sudo foblet` yourself. If
-`ssh`, `git` or Jira fails on such a machine, run `foblet status`, tell me what it says is missing,
-and stop.
+Some machines have foblet (`/etc/foblet/foblet.toml` exists). It is a background service that runs
+as its own Linux user and holds credentials. `foblet status` shows what it serves: usually `ssh`
+and `git` through its SSH key, and Jira. What it serves just works, with no unlock step. You can
+use those credentials but you cannot read them, and you must not try. Adding or changing one is my
+job: I run `sudo foblet set ...` or change it in the password manager. Never run `sudo foblet`
+yourself. If something foblet serves fails, tell me what `foblet status` says is missing, and
+stop. The unlock section above still applies to whatever foblet does not serve.
 
 ## Plans & AI workflow artifacts
 

@@ -45,7 +45,9 @@ unlock also needs `zenity` and `setpriv`.
 ### With foblet
 
 Needs foblet installed and running. There is no `bw`, no unlock step, and no
-login prompt.
+login prompt. This way is for Jira Server and Jira Data Center. Jira Cloud
+(`atlassian.net`) does not work through foblet's local address: keep such an
+instance on Bitwarden.
 
 1. foblet must offer a local address for the Jira URL. That is a block in
    `/etc/foblet/foblet.toml` whose `upstream` is the Jira URL:
@@ -69,26 +71,39 @@ login prompt.
    reads it from foblet's file. `gate` is ignored for this instance, because
    foblet's own file says whether Authentik sits in front of Jira.
 3. `./sync --apply --replace-existing`
-4. Check it: `mcp-atlassian-start <Jira URL> --foblet < /dev/null`. It prints
-   nothing when all is well. Otherwise it prints one line that says what is
-   missing: foblet is not installed, foblet is not running, or foblet has no
-   address for that URL.
+4. Check that foblet's address is found:
+   `mcp-atlassian-start <Jira URL> --foblet < /dev/null`. It prints nothing
+   when the address is there and answers. Otherwise it prints one line that
+   says what is missing: foblet is not installed, foblet is not running, or
+   foblet has no address for that URL. This does not log in to Jira. To check
+   the login too, read one Jira issue in a new agent session.
 
 ### Switch an instance
 
 To foblet: add `"foblet": true` to the instance and run `./sync --apply`. When
 no instance uses Bitwarden any more, sync also removes the login autostart
-entry. The old login is still on the machine, where an agent can read it. Remove
-it once no instance uses Bitwarden:
+entry. The instance's old login is still on the machine, where an agent can read
+it. Remove it right after the switch:
 
-```
-systemctl --user stop jira-cred-agent.service 'jira-mcp-*.service'
-rm ~/.config/agent-config/jira-creds.json
-```
+1. Stop the programs that hold logins in memory. They start again by themselves
+   on the next use:
 
-The first command stops the programs that hold the login in memory. The Jira MCP
-server starts again by itself on the next use. The second deletes the copy on
-disk.
+   ```
+   systemctl --user stop jira-cred-agent.service 'jira-mcp-*.service'
+   ```
+2. Delete the copy on disk. When no instance uses Bitwarden any more:
+
+   ```
+   rm ~/.config/agent-config/jira-creds.json
+   ```
+
+   When another instance still uses Bitwarden, delete only this instance's
+   entries. Write the Jira URL exactly as `config.json` has it:
+
+   ```
+   f=~/.config/agent-config/jira-creds.json
+   (umask 177 && jq 'del(.["<Jira URL>"], .["<Jira URL>/auth-gate"])' "$f" > "$f.new") && mv "$f.new" "$f"
+   ```
 
 Back to Bitwarden: remove `"foblet": true` and run `./sync --apply`. If
 `~/.config/agent-config/jira-creds.json` is gone, do step 4 of the Bitwarden

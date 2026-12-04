@@ -18,9 +18,10 @@ With --gate, jira-gate-proxy handles the Authentik gate and Jira session
 cookies. mcp-atlassian receives only a random per-session token and never sees
 the real Jira or Authentik passwords.
 
-With --foblet, none of the above is used. foblet holds the logins and offers a
-local address for the Jira URL in /etc/foblet/foblet.toml. mcp-atlassian talks
-to that address with no login, and foblet adds it.
+With --foblet, Bitwarden, jira-cred-agent and jira-gate-proxy are not used.
+foblet holds the logins and offers a local address for the Jira URL in
+/etc/foblet/foblet.toml. The same sandboxed daemon talks to that address with
+no login, and foblet adds it.
 """
 
 import fcntl
@@ -483,14 +484,16 @@ def foblet_local_address(url):
         config = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         die(f"mcp-atlassian-start: foblet is not installed: {path} is missing.")
-    except tomllib.TOMLDecodeError as error:
-        die(f"mcp-atlassian-start: {path} is not valid TOML: {error}")
-    for address in config.get("address", {}).values():
-        if norm(address.get("upstream", "")) != norm(url):
+    except (OSError, ValueError) as error:
+        die(f"mcp-atlassian-start: cannot read {path}: {error}")
+    addresses = config.get("address")
+    for address in addresses.values() if isinstance(addresses, dict) else []:
+        upstream = address.get("upstream") if isinstance(address, dict) else None
+        if not isinstance(upstream, str) or norm(upstream) != norm(url):
             continue
         port = address.get("port")
-        if not isinstance(port, int):
-            die(f"mcp-atlassian-start: the address for {url} in {path} has no port.")
+        if type(port) is not int or not 0 < port < 65536:
+            die(f"mcp-atlassian-start: the address for {url} in {path} has no valid port.")
         if not tcp_ready(port):
             die(f"mcp-atlassian-start: foblet is not running: nothing answers on "
                 f"http://127.0.0.1:{port}.")
@@ -564,8 +567,8 @@ def start_gate_proxy(url, jira_user, jira_password, gate_user, gate_password, pr
         os.close(read_fd)
 
 
-def instance_key(url, gate, local_address):
-    tag = f"{norm(url)}|{'foblet' if local_address else 'gate' if gate else 'direct'}"
+def instance_key(url, gate, foblet):
+    tag = f"{norm(url)}|{'foblet' if foblet else 'gate' if gate else 'direct'}"
     return hashlib.sha256(tag.encode("utf-8")).hexdigest()[:12]
 
 
@@ -706,8 +709,11 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
     raise SystemExit(code)
 
 
-def ensure_daemon(home, runtime, url, gate, local_address=""):
-    key = instance_key(url, gate, local_address)
+def ensure_daemon(home, runtime, url, gate, foblet=False):
+    # Read again on every call: after foblet moves to another port, every open
+    # thread must agree on the new one, or they replace each other's daemon.
+    local_address = foblet_local_address(url) if foblet else ""
+    key = instance_key(url, gate, foblet)
     files_dir = files_dir_for(home)
     state_path = runtime / f"jira-mcp-{key}.json"
     state = read_daemon_state(state_path, files_dir, local_address)
@@ -780,8 +786,8 @@ def extract_sse_payloads(body):
     return payloads
 
 
-def bridge_stdio(home, runtime, url, gate, local_address):
-    state = ensure_daemon(home, runtime, url, gate, local_address)
+def bridge_stdio(home, runtime, url, gate, foblet):
+    state = ensure_daemon(home, runtime, url, gate, foblet)
     conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
     headers = {
         "Content-Type": "application/json",
@@ -799,7 +805,7 @@ def bridge_stdio(home, runtime, url, gate, local_address):
                 conn.close()
                 if attempt == 1:
                     raise
-                state = ensure_daemon(home, runtime, url, gate, local_address)
+                state = ensure_daemon(home, runtime, url, gate, foblet)
                 conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
 
     try:
@@ -884,16 +890,11 @@ def main():
         return
 
     url = args[0]
-    gate = False
-    local_address = ""
-    if len(args) == 2 and args[1] == "--gate":
-        gate = True
-    elif len(args) == 2 and args[1] == "--foblet":
-        local_address = foblet_local_address(url)
-    elif len(args) != 1:
+    option = args[1] if len(args) == 2 else None
+    if len(args) > 2 or option not in (None, "--gate", "--foblet"):
         die(USAGE)
 
-    bridge_stdio(home, runtime, url, gate, local_address)
+    bridge_stdio(home, runtime, url, option == "--gate", option == "--foblet")
 
 
 if __name__ == "__main__":
