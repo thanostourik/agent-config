@@ -478,14 +478,14 @@ def build_sandbox_cmd(home, extra_args, offline=True):
     return cmd
 
 
-def foblet_local_address(url):
+def find_foblet_address(url):
     path = Path(os.environ.get("FOBLET_CONFIG") or "/etc/foblet/foblet.toml")
     try:
         config = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        die(f"mcp-atlassian-start: foblet is not installed: {path} is missing.")
+        return "", f"foblet is not installed: {path} is missing."
     except (OSError, ValueError) as error:
-        die(f"mcp-atlassian-start: cannot read {path}: {error}")
+        return "", f"cannot read {path}: {error}"
     addresses = config.get("address")
     for address in addresses.values() if isinstance(addresses, dict) else []:
         upstream = address.get("upstream") if isinstance(address, dict) else None
@@ -493,10 +493,21 @@ def foblet_local_address(url):
             continue
         port = address.get("port")
         if type(port) is not int or not 0 < port < 65536:
-            die(f"mcp-atlassian-start: the address for {url} in {path} has no valid port.")
-        return f"http://127.0.0.1:{port}"
-    die(f"mcp-atlassian-start: foblet has no local address for {url}: "
-        f"{path} needs an [address.<name>] block with that upstream.")
+            return "", f"the address for {url} in {path} has no valid port."
+        return f"http://127.0.0.1:{port}", ""
+    return "", (f"foblet has no local address for {url}: "
+                f"{path} needs an [address.<name>] block with that upstream.")
+
+
+def foblet_answers(local_address):
+    port = urllib.parse.urlsplit(local_address).port
+    # foblet may be restarting, or still starting after a boot
+    deadline = time.monotonic() + 5.0
+    while not tcp_ready(port):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+    return True
 
 
 def basic_login(jira_user, jira_token):
@@ -706,12 +717,8 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
     raise SystemExit(code)
 
 
-def ensure_daemon(home, runtime, url, gate, foblet=False):
-    # Read again on every call: after foblet moves to another port, every open
-    # thread must agree on the new one, or they replace each other's daemon.
-    # No check here that foblet answers: an open thread must outlive a foblet restart.
-    local_address = foblet_local_address(url) if foblet else ""
-    key = instance_key(url, gate, foblet)
+def ensure_daemon(home, runtime, url, gate, local_address=""):
+    key = instance_key(url, gate, local_address)
     files_dir = files_dir_for(home)
     state_path = runtime / f"jira-mcp-{key}.json"
     state = read_daemon_state(state_path, files_dir, local_address)
@@ -784,8 +791,8 @@ def extract_sse_payloads(body):
     return payloads
 
 
-def bridge_stdio(home, runtime, url, gate, foblet):
-    state = ensure_daemon(home, runtime, url, gate, foblet)
+def bridge_stdio(home, runtime, url, gate, local_address):
+    state = ensure_daemon(home, runtime, url, gate, local_address)
     conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
     headers = {
         "Content-Type": "application/json",
@@ -793,7 +800,7 @@ def bridge_stdio(home, runtime, url, gate, foblet):
     }
 
     def post_once(payload):
-        nonlocal state, conn
+        nonlocal state, conn, local_address
         for attempt in range(2):
             try:
                 conn.request("POST", state["path"], body=payload, headers=headers)
@@ -803,7 +810,11 @@ def bridge_stdio(home, runtime, url, gate, foblet):
                 conn.close()
                 if attempt == 1:
                     raise
-                state = ensure_daemon(home, runtime, url, gate, foblet)
+                if local_address:
+                    # Follow foblet to a new port, so that open threads agree on one
+                    # daemon. A foblet file that is broken right now changes nothing.
+                    local_address = find_foblet_address(url)[0] or local_address
+                state = ensure_daemon(home, runtime, url, gate, local_address)
                 conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
 
     try:
@@ -892,13 +903,15 @@ def main():
     if len(args) > 2 or option not in (None, "--gate", "--foblet"):
         die(USAGE)
 
+    local_address = ""
     if option == "--foblet":
-        local_address = foblet_local_address(url)
-        if not tcp_ready(urllib.parse.urlsplit(local_address).port):
-            die(f"mcp-atlassian-start: foblet is not running: nothing answers on "
-                f"{local_address}.")
+        local_address, problem = find_foblet_address(url)
+        if not problem and not foblet_answers(local_address):
+            problem = f"foblet is not running: nothing answers on {local_address}."
+        if problem:
+            die(f"mcp-atlassian-start: {problem}")
 
-    bridge_stdio(home, runtime, url, option == "--gate", option == "--foblet")
+    bridge_stdio(home, runtime, url, option == "--gate", local_address)
 
 
 if __name__ == "__main__":
