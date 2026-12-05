@@ -18,10 +18,10 @@ With --gate, jira-gate-proxy handles the Authentik gate and Jira session
 cookies. mcp-atlassian receives only a random per-session token and never sees
 the real Jira or Authentik passwords.
 
-With --foblet, Bitwarden, jira-cred-agent and jira-gate-proxy are not used.
-foblet holds the logins and offers a local address for the Jira URL in
-/etc/foblet/foblet.toml. The same sandboxed daemon talks to that address with
-no login, and foblet adds it.
+With --foblet, Bitwarden and jira-cred-agent are not used. foblet holds the
+logins and offers a local address for the Jira URL in /etc/foblet/foblet.toml.
+jira-gate-proxy holds no login then and only forwards to that address, where
+foblet adds it.
 """
 
 import fcntl

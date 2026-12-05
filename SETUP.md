@@ -18,6 +18,11 @@ Both ways need systemd and these commands installed: `uvx`, `bwrap`
 (bubblewrap), `python3`, `systemd-run`, and `systemctl`. `mcp-atlassian-start`
 stops with a message naming any that is missing.
 
+The Jira programs keep running between agent sessions. After an update of this
+repository they still run the old scripts. Run
+`systemctl --user stop 'jira-mcp-*.service'` after `./sync --apply`, or reboot.
+They start again by themselves on the next use.
+
 ### With Bitwarden (the default)
 
 Also needs `bw` (Bitwarden CLI, already logged in with `bw login`). Desktop

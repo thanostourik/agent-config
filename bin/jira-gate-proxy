@@ -82,8 +82,8 @@ class Gate:
             self.password = os.environ["JIRA_API_TOKEN"]
             self.proxy_token = os.environ.get("JIRA_PROXY_TOKEN") or self.password
         self.attachment_address = re.compile(
-            rb'("(?:content|thumbnail)"\s*:\s*")' + re.escape(self.upstream.rstrip("/").encode())
-            + rb"(?=/)")
+            rb'("content"\s*:\s*")(?i:' + re.escape(self.upstream.rstrip("/").encode())
+            + rb")(?=/)")
         self.cookies = {}
         self.lock = threading.Lock()
         self.login_lock = threading.Lock()
