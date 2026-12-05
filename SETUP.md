@@ -63,12 +63,26 @@ login prompt. It works for a self-hosted Jira and for Jira Cloud.
    gate = "authentik"
    ```
 
-   For Jira Cloud the block has `login = "basic"` and no `gate`, and the login
-   saved in foblet is the account's email with an API token.
+   That example is a self-hosted Jira behind Authentik. For Jira Cloud the
+   block is:
 
-   A human writes that block and saves the Jira login in foblet, as foblet's
-   README says. If the block is missing, stop and tell the user. Do not edit
-   that file and do not run `sudo foblet`.
+   ```toml
+   [address.jira-cloud]
+   upstream = "https://<site>.atlassian.net"
+   port = 7412
+   login = "basic"
+   ```
+
+   A human does this part, as foblet's README says: writes the block, saves the
+   login in foblet, and runs `sudo foblet apply`. For Jira Cloud the login is
+   the Atlassian account's email as the username and an API token as the
+   secret. In Passbolt that is an item whose URI is the Cloud address. If the
+   block is missing, stop and tell the user. Do not edit that file and do not
+   run `sudo foblet`.
+
+   foblet must be new enough to serve as a proxy for its upstream. With an
+   older one, every Jira call fails and foblet's answer says
+   `a local address is for programs, not for pages in a browser`.
 2. If `config.json` is missing, create it containing `{}`. Add the instance
    with `"foblet": true`, and keep any settings already there:
    `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`.
