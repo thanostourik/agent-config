@@ -45,13 +45,9 @@ unlock also needs `zenity` and `setpriv`.
 ### With foblet
 
 Needs foblet installed and running. There is no `bw`, no unlock step, and no
-login prompt. Two limits:
-
-- This way is for Jira Server and Jira Data Center. Jira Cloud
-  (`atlassian.net`) does not work through foblet's local address: keep such an
-  instance on Bitwarden.
-- Downloading attachments and images from issues does not work, the same as
-  for an instance with `"gate": true`.
+login prompt. This way is for Jira Server and Jira Data Center. Jira Cloud
+(`atlassian.net`) does not work through foblet's local address: keep such an
+instance on Bitwarden.
 
 1. foblet must offer a local address for the Jira URL. That is a block in
    `/etc/foblet/foblet.toml` whose `upstream` is the Jira URL:

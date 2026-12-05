@@ -65,7 +65,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
 | `verify-time` | Prints how much of the working time of Claude Code sessions went into `bin/verify`: drives, stack starts, drive rounds, repeated drives and waiting for room. Needs only Python. |
 | `mcp-atlassian-start` | Starts the Jira MCP server. It reads the login from Bitwarden, or with `--foblet` it holds no login and sends requests through foblet. |
-| `jira-gate-proxy` | Lets `mcp-atlassian-start --gate` reach a Jira that sits behind Authentik. |
+| `jira-gate-proxy` | The local address the Jira MCP server talks to with `--gate` or `--foblet`, so that attachments download. With `--gate` it also logs in to a Jira that sits behind Authentik. |
 | `github-ssh-unlock` | One-time: writes an unencrypted GitHub SSH key so git works after reboot with no prompt. |
 | `session-unlock` | One-time GitHub SSH + Jira setup. After that, reboot needs nothing. |
 | `guard-command` | Pre-command hook script that blocks irreversible system-wide destructive commands (Docker prunes, bulk Docker wipes, recursive `rm` on root/home/system directories, and raw disk writes), env dumps, and shell reads of `.env` and credential files. |

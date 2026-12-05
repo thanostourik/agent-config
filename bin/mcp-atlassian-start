@@ -510,16 +510,13 @@ def foblet_answers(local_address):
     return True
 
 
-def basic_login(jira_user, jira_token):
-    return {"JIRA_USERNAME": jira_user, "JIRA_API_TOKEN": jira_token}
-
-
-def build_mcp_env(jira_url, login, files_dir):
+def build_mcp_env(jira_url, jira_user, jira_token, files_dir):
     env = {
         "PATH": os.environ["PATH"],
         "HOME": os.environ["HOME"],
         "JIRA_URL": jira_url,
-        **login,
+        "JIRA_USERNAME": jira_user,
+        "JIRA_API_TOKEN": jira_token,
         "ALLOW_GLOBAL_CRED_FALLBACK": "true",
         "MCP_ATLASSIAN_FILES_DIR": str(files_dir),
     }
@@ -537,17 +534,15 @@ def build_mcp_env(jira_url, login, files_dir):
     return env
 
 
-def start_gate_proxy(url, jira_user, jira_password, gate_user, gate_password, proxy_token):
+def start_gate_proxy(url, jira_user, proxy_token, logins):
     read_fd, write_fd = os.pipe()
     os.set_inheritable(write_fd, True)
     proxy_env = os.environ.copy()
     proxy_env.update({
         "JIRA_UPSTREAM": url,
-        "JIRA_GATE_USERNAME": gate_user,
-        "JIRA_GATE_PASSWORD": gate_password,
         "JIRA_USERNAME": jira_user,
-        "JIRA_API_TOKEN": jira_password,
         "JIRA_PROXY_TOKEN": proxy_token,
+        **logins,
     })
     proc = subprocess.Popen(
         [str(SCRIPT_DIR / "jira-gate-proxy"), "--port-fd", str(write_fd)],
@@ -627,7 +622,7 @@ def read_daemon_state(state_path, files_dir, local_address):
             or data.get("files_dir") != str(files_dir)
             or not isinstance(data.get("port"), int)
             or not isinstance(data.get("path"), str)
-            or (local_address and data.get("proxy_url") != local_address)):
+            or data.get("foblet_address", "") != local_address):
         return None
     data["host"] = machine_host(data["port"])
     if data["host"] is None:
@@ -682,10 +677,10 @@ def cred_targets(url, gate):
 def serve_daemon(home, runtime, url, gate, local_address, state_path):
     files_dir = files_dir_for(home)
     proxy = None
-    proxy_url = local_address
+    proxy_url = ""
     if local_address:
-        mcp_env = build_mcp_env(
-            local_address, {"ATLASSIAN_EXTERNAL_AUTH_ENABLE": "true"}, files_dir)
+        jira_user = "foblet"
+        logins = {"JIRA_FOBLET_ADDRESS": local_address}
     else:
         cached = ensure_cached(
             runtime / "jira-cred-agent.sock", runtime / "jira-cred-agent.lock",
@@ -693,13 +688,17 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
         jira_user, jira_password = cached[url]
         if gate:
             gate_user, gate_password = cached[f"{url.rstrip('/')}/auth-gate"]
-            proxy_token = secrets.token_urlsafe(32)
-            proxy, proxy_url = start_gate_proxy(
-                url, jira_user, jira_password, gate_user, gate_password, proxy_token
-            )
-            mcp_env = build_mcp_env(proxy_url, basic_login(jira_user, proxy_token), files_dir)
-        else:
-            mcp_env = build_mcp_env(url, basic_login(jira_user, jira_password), files_dir)
+            logins = {
+                "JIRA_GATE_USERNAME": gate_user,
+                "JIRA_GATE_PASSWORD": gate_password,
+                "JIRA_API_TOKEN": jira_password,
+            }
+    if local_address or gate:
+        proxy_token = secrets.token_urlsafe(32)
+        proxy, proxy_url = start_gate_proxy(url, jira_user, proxy_token, logins)
+        mcp_env = build_mcp_env(proxy_url, jira_user, proxy_token, files_dir)
+    else:
+        mcp_env = build_mcp_env(url, jira_user, jira_password, files_dir)
 
     port = free_port()
     mcp_path = "/mcp/" + secrets.token_urlsafe(32)
@@ -709,6 +708,7 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
         "port": port,
         "path": mcp_path,
         "proxy_url": proxy_url,
+        "foblet_address": local_address,
         "url": url.rstrip("/"),
         "spec": MCP_ATLASSIAN_SPEC,
         "files_dir": str(files_dir),
