@@ -691,6 +691,9 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
         mcp_env = build_mcp_env(proxy_url, {
             "ATLASSIAN_EXTERNAL_AUTH_ENABLE": "true",
             "JIRA_HTTP_PROXY": local_address,
+            # A self-hosted Jira rejects a write that comes with a session cookie and
+            # without this header.
+            "JIRA_CUSTOM_HEADERS": "X-Atlassian-Token=no-check",
         }, files_dir)
     else:
         cached = ensure_cached(

@@ -84,7 +84,9 @@ Two things to keep as they are:
   names another file for tests and runs by hand; sync does not pass it to the
   tools. It gives `mcp-atlassian` the Jira URL with `http` in place of `https`,
   and that address as its proxy (`JIRA_HTTP_PROXY`), with
-  `ATLASSIAN_EXTERNAL_AUTH_ENABLE=true`. So `mcp-atlassian` holds and sends no
+  `ATLASSIAN_EXTERNAL_AUTH_ENABLE=true`, and has it send the header
+  `X-Atlassian-Token: no-check`, without which a self-hosted Jira rejects writes
+  that come with a session cookie. So `mcp-atlassian` holds and sends no
   login, and it sees the real host name, by which it tells Jira Cloud from a
   self-hosted Jira. foblet points the attachment addresses in Jira's replies at
   that `http` URL. Bitwarden, `jira-cred-agent`, and `jira-gate-proxy` are not

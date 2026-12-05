@@ -59,12 +59,17 @@ login prompt. It works for a self-hosted Jira and for Jira Cloud.
    [address.jira]
    upstream = "<Jira URL>"
    port = 7411
-   login = "jira-session"
-   gate = "authentik"
+   login = "session"
+   session_login = "/rest/auth/1/session"
+   session_ended = "X-AUSERNAME: anonymous"
+   gate = "basic"
    ```
 
-   That example is a self-hosted Jira behind Authentik. For Jira Cloud the
-   block is:
+   That example is a self-hosted Jira behind Authentik. foblet knows nothing
+   about Jira or Authentik: the block tells it where Jira's login is, which
+   header Jira puts on the answer when the session has ended, and that a second
+   login sits in front. For a self-hosted Jira with nothing in front, leave out
+   the `gate` line. For Jira Cloud the block is:
 
    ```toml
    [address.jira-cloud]
@@ -73,23 +78,26 @@ login prompt. It works for a self-hosted Jira and for Jira Cloud.
    login = "basic"
    ```
 
-   A human does this part, as foblet's README says: writes the block, saves the
-   login in foblet, and runs `sudo foblet apply`. For Jira Cloud the login is
-   the Atlassian account's email as the username and an API token as the
-   secret. In Passbolt that is an item whose URI is the Cloud address. If the
-   block is missing, stop and tell the user. Do not edit that file and do not
-   run `sudo foblet`.
+   Whoever has root on the machine does this part, as foblet's README says:
+   writes the block, saves the login in foblet, and runs `sudo foblet apply`.
+   For Jira Cloud the login is the Atlassian account's email as the username
+   and an API token as the secret. In Passbolt that is an item whose URI is the
+   Cloud address. If the block is missing, stop and tell the user. Do not edit
+   that file and do not run `sudo foblet`.
 
    foblet must be new enough to serve as a proxy for its upstream. With an
    older one, every Jira call fails and foblet's answer says
    `a local address is for programs, not for pages in a browser`.
+   If `foblet status` says that the login failed with 403, Jira wants a
+   CAPTCHA after too many failed logins: the user logs in to Jira once in a
+   browser.
 2. If `config.json` is missing, create it containing `{}`. Add the instance
    with `"foblet": true`, and keep any settings already there:
    `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`.
    `url` must be the same as the block's `upstream`. Upper and lower case and a
    `/` at the end do not matter. Do not repeat the port: `mcp-atlassian-start`
    reads it from foblet's file. `gate` is ignored for this instance, because
-   foblet's own file says whether Authentik sits in front of Jira.
+   foblet's own file says whether a login sits in front of Jira.
 3. `./sync --apply --replace-existing`
 4. Check that foblet's address is found:
    `mcp-atlassian-start <Jira URL> --foblet < /dev/null`. It prints nothing
