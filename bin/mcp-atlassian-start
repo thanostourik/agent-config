@@ -29,6 +29,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import select
 import shutil
@@ -483,9 +484,9 @@ def find_foblet_address(url):
     try:
         config = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return "", f"foblet is not installed: {path} is missing."
+        return "", "", f"foblet is not installed: {path} is missing."
     except (OSError, ValueError) as error:
-        return "", f"cannot read {path}: {error}"
+        return "", "", f"cannot read {path}: {error}"
     addresses = config.get("address")
     for address in addresses.values() if isinstance(addresses, dict) else []:
         upstream = address.get("upstream") if isinstance(address, dict) else None
@@ -493,10 +494,10 @@ def find_foblet_address(url):
             continue
         port = address.get("port")
         if type(port) is not int or not 0 < port < 65536:
-            return "", f"the address for {url} in {path} has no valid port."
-        return f"http://127.0.0.1:{port}", ""
-    return "", (f"foblet has no local address for {url}: "
-                f"{path} needs an [address.<name>] block with that upstream.")
+            return "", "", f"the address for {url} in {path} has no valid port."
+        return f"http://127.0.0.1:{port}", upstream, ""
+    return "", "", (f"foblet has no local address for {url}: "
+                    f"{path} needs an [address.<name>] block with that upstream.")
 
 
 def foblet_answers(local_address):
@@ -863,7 +864,9 @@ def bridge_stdio(home, runtime, url, gate, local_address):
                 if not msg:
                     continue
                 if proxy_bytes:
-                    msg = msg.replace(proxy_bytes, upstream_bytes)
+                    # only where the address ends there, not inside a longer host or a port
+                    msg = re.sub(re.escape(proxy_bytes) + rb"(?![\w:-]|\.\w)",
+                                 lambda _: upstream_bytes, msg)
                 sys.stdout.buffer.write(msg + b"\n")
                 sys.stdout.buffer.flush()
     finally:
@@ -933,7 +936,9 @@ def main():
 
     local_address = ""
     if option == "--foblet":
-        local_address, problem = find_foblet_address(url)
+        # foblet's own spelling of the URL, which is the one it forwards
+        local_address, upstream, problem = find_foblet_address(url)
+        url = upstream or url
         if not problem and not foblet_answers(local_address):
             problem = f"foblet is not running: nothing answers on {local_address}."
         if problem:
