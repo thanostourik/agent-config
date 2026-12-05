@@ -82,10 +82,13 @@ Two things to keep as they are:
   `mcp-atlassian-start` finds the port in `/etc/foblet/foblet.toml`, in the
   `[address.<name>]` block whose `upstream` is the Jira URL. `FOBLET_CONFIG`
   names another file for tests and runs by hand; sync does not pass it to the
-  tools. `jira-gate-proxy` runs for that instance too, so that attachments
-  download, but it holds no login and only forwards to that address.
-  `mcp-atlassian` again holds nothing but the random token. Bitwarden and
-  `jira-cred-agent` are not used for that instance. If foblet is not installed, not running, or has no address for
+  tools. It gives `mcp-atlassian` the Jira URL with `http` in place of `https`,
+  and that address as its proxy (`JIRA_HTTP_PROXY`), with
+  `ATLASSIAN_EXTERNAL_AUTH_ENABLE=true`. So `mcp-atlassian` holds and sends no
+  login, and it sees the real host name, by which it tells Jira Cloud from a
+  self-hosted Jira. foblet points the attachment addresses in Jira's replies at
+  that `http` URL. Bitwarden, `jira-cred-agent`, and `jira-gate-proxy` are not
+  used for that instance. If foblet is not installed, not running, or has no address for
   the URL, the script stops with one line that says which. Sync adds `--foblet`
   when the instance sets `"foblet": true`.
   `jira-cred-agent` (systemd user unit `jira-cred-agent`, `0600` Unix socket in

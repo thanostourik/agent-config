@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Local stand-in for Jira that mcp-atlassian talks to.
-
-mcp-atlassian talks only to this process using a random per-session token, so
-it never sees the real Jira or Authentik passwords. Jira builds attachment
-addresses from its own address, and mcp-atlassian downloads only from the
-address it was given, so this process points them at itself.
+"""Local stand-in for Jira while Authentik sits in front of it.
 
 Authentik takes the Authorization header for its own login and deletes it, so
 Jira never sees a login in that header. This process sends the Authentik
 username and app password in that header, logs in to Jira lazily on the first
 request with the real username and password, and forwards every request with
-the session cookie.
+the session cookie. mcp-atlassian talks only to this process using a random
+per-session token, so mcp-atlassian never sees the real Jira or Authentik
+passwords.
 
-With JIRA_FOBLET_ADDRESS, foblet adds the logins: this process holds none and
-forwards every request to that address.
+Jira builds attachment addresses from its own address, and mcp-atlassian
+downloads only from the address it was given, so this process points them at
+itself.
 """
 
 import base64
@@ -67,20 +65,13 @@ def basic_auth(username, password):
 class Gate:
     def __init__(self):
         self.upstream = os.environ["JIRA_UPSTREAM"]
-        self.foblet = os.environ.get("JIRA_FOBLET_ADDRESS", "")
-        target = self.foblet or self.upstream
-        self.parts = urllib.parse.urlsplit(target)
+        self.parts = urllib.parse.urlsplit(self.upstream)
         if self.parts.scheme not in ("http", "https") or not self.parts.hostname:
-            raise LoginFailed(f"{target} is not an http(s) URL.")
+            raise LoginFailed(f"JIRA_UPSTREAM is not an http(s) URL: {self.upstream}")
+        self.gate = basic_auth(os.environ["JIRA_GATE_USERNAME"], os.environ["JIRA_GATE_PASSWORD"])
         self.user = os.environ["JIRA_USERNAME"]
-        if self.foblet:
-            self.gate = None
-            self.proxy_token = os.environ["JIRA_PROXY_TOKEN"]
-        else:
-            self.gate = basic_auth(
-                os.environ["JIRA_GATE_USERNAME"], os.environ["JIRA_GATE_PASSWORD"])
-            self.password = os.environ["JIRA_API_TOKEN"]
-            self.proxy_token = os.environ.get("JIRA_PROXY_TOKEN") or self.password
+        self.password = os.environ["JIRA_API_TOKEN"]
+        self.proxy_token = os.environ.get("JIRA_PROXY_TOKEN") or self.password
         self.attachment_address = re.compile(
             rb'("content"\s*:\s*")(?i:' + re.escape(self.upstream.rstrip("/").encode())
             + rb")(?=/)")
@@ -167,8 +158,7 @@ class Gate:
             if key.lower() == "x-atlassian-token":
                 has_token = True
             headers[key] = value
-        if self.gate:
-            headers["Authorization"] = self.gate
+        headers["Authorization"] = self.gate
         host = self.parts.hostname
         if self.parts.port:
             host = f"{host}:{self.parts.port}"
@@ -205,16 +195,7 @@ class Gate:
                     return
             self.login()
 
-    def attempt(self, method, path, inbound, body):
-        try:
-            return self.round_trip(method, path, self.outbound(inbound, body), body)
-        except OSError as exc:
-            message = f"Jira gate proxy could not reach {self.parts.hostname}: {exc}"
-            return 502, [("Content-Type", "text/plain; charset=utf-8")], message.encode()
-
     def exchange(self, method, path, inbound, body):
-        if self.foblet:
-            return self.attempt(method, path, inbound, body)
         with self.lock:
             has_session = bool(self.cookies)
         if not has_session:
@@ -222,13 +203,23 @@ class Gate:
                 self.ensure_logged_in()
             except LoginFailed as exc:
                 return 502, [("Content-Type", "text/plain; charset=utf-8")], exc.message.encode()
-        status, headers, payload = self.attempt(method, path, inbound, body)
+        try:
+            status, headers, payload = self.round_trip(
+                method, path, self.outbound(inbound, body), body)
+        except OSError as exc:
+            message = f"Jira gate proxy could not reach {self.parts.hostname}: {exc}"
+            return 502, [("Content-Type", "text/plain; charset=utf-8")], message.encode()
         if status == 401:
             try:
                 self.ensure_logged_in(force=True)
             except LoginFailed as exc:
                 return 502, [("Content-Type", "text/plain; charset=utf-8")], exc.message.encode()
-            status, headers, payload = self.attempt(method, path, inbound, body)
+            try:
+                status, headers, payload = self.round_trip(
+                    method, path, self.outbound(inbound, body), body)
+            except OSError as exc:
+                message = f"Jira gate proxy could not reach {self.parts.hostname}: {exc}"
+                return 502, [("Content-Type", "text/plain; charset=utf-8")], message.encode()
         if status != 401:
             with self.lock:
                 self.absorb(headers)

@@ -50,9 +50,7 @@ unlock also needs `zenity` and `setpriv`.
 ### With foblet
 
 Needs foblet installed and running. There is no `bw`, no unlock step, and no
-login prompt. This way is for Jira Server and Jira Data Center. Jira Cloud
-(`atlassian.net`) does not work through foblet's local address: keep such an
-instance on Bitwarden.
+login prompt. It works for a self-hosted Jira and for Jira Cloud.
 
 1. foblet must offer a local address for the Jira URL. That is a block in
    `/etc/foblet/foblet.toml` whose `upstream` is the Jira URL:
@@ -64,6 +62,9 @@ instance on Bitwarden.
    login = "jira-session"
    gate = "authentik"
    ```
+
+   For Jira Cloud the block has `login = "basic"` and no `gate`, and the login
+   saved in foblet is the account's email with an API token.
 
    A human writes that block and saves the Jira login in foblet, as foblet's
    README says. If the block is missing, stop and tell the user. Do not edit

@@ -18,10 +18,10 @@ With --gate, jira-gate-proxy handles the Authentik gate and Jira session
 cookies. mcp-atlassian receives only a random per-session token and never sees
 the real Jira or Authentik passwords.
 
-With --foblet, Bitwarden and jira-cred-agent are not used. foblet holds the
-logins and offers a local address for the Jira URL in /etc/foblet/foblet.toml.
-jira-gate-proxy holds no login then and only forwards to that address, where
-foblet adds it.
+With --foblet, Bitwarden, jira-cred-agent and jira-gate-proxy are not used.
+foblet holds the logins and offers a local address for the Jira URL in
+/etc/foblet/foblet.toml. The same sandboxed daemon uses that address as its
+proxy for the Jira URL, with no login, and foblet adds it.
 """
 
 import fcntl
@@ -510,13 +510,16 @@ def foblet_answers(local_address):
     return True
 
 
-def build_mcp_env(jira_url, jira_user, jira_token, files_dir):
+def basic_login(jira_user, jira_token):
+    return {"JIRA_USERNAME": jira_user, "JIRA_API_TOKEN": jira_token}
+
+
+def build_mcp_env(jira_url, login, files_dir):
     env = {
         "PATH": os.environ["PATH"],
         "HOME": os.environ["HOME"],
         "JIRA_URL": jira_url,
-        "JIRA_USERNAME": jira_user,
-        "JIRA_API_TOKEN": jira_token,
+        **login,
         "ALLOW_GLOBAL_CRED_FALLBACK": "true",
         "MCP_ATLASSIAN_FILES_DIR": str(files_dir),
     }
@@ -534,15 +537,17 @@ def build_mcp_env(jira_url, jira_user, jira_token, files_dir):
     return env
 
 
-def start_gate_proxy(url, jira_user, proxy_token, logins):
+def start_gate_proxy(url, jira_user, jira_password, gate_user, gate_password, proxy_token):
     read_fd, write_fd = os.pipe()
     os.set_inheritable(write_fd, True)
     proxy_env = os.environ.copy()
     proxy_env.update({
         "JIRA_UPSTREAM": url,
+        "JIRA_GATE_USERNAME": gate_user,
+        "JIRA_GATE_PASSWORD": gate_password,
         "JIRA_USERNAME": jira_user,
+        "JIRA_API_TOKEN": jira_password,
         "JIRA_PROXY_TOKEN": proxy_token,
-        **logins,
     })
     proc = subprocess.Popen(
         [str(SCRIPT_DIR / "jira-gate-proxy"), "--port-fd", str(write_fd)],
@@ -679,8 +684,13 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
     proxy = None
     proxy_url = ""
     if local_address:
-        jira_user = "foblet"
-        logins = {"JIRA_FOBLET_ADDRESS": local_address}
+        # mcp-atlassian tells Jira Cloud from a Jira of one's own by the host name. So it
+        # gets the real name, with http, and foblet's address as the proxy for it.
+        proxy_url = urllib.parse.urlsplit(url)._replace(scheme="http").geturl().rstrip("/")
+        mcp_env = build_mcp_env(proxy_url, {
+            "ATLASSIAN_EXTERNAL_AUTH_ENABLE": "true",
+            "JIRA_HTTP_PROXY": local_address,
+        }, files_dir)
     else:
         cached = ensure_cached(
             runtime / "jira-cred-agent.sock", runtime / "jira-cred-agent.lock",
@@ -688,17 +698,13 @@ def serve_daemon(home, runtime, url, gate, local_address, state_path):
         jira_user, jira_password = cached[url]
         if gate:
             gate_user, gate_password = cached[f"{url.rstrip('/')}/auth-gate"]
-            logins = {
-                "JIRA_GATE_USERNAME": gate_user,
-                "JIRA_GATE_PASSWORD": gate_password,
-                "JIRA_API_TOKEN": jira_password,
-            }
-    if local_address or gate:
-        proxy_token = secrets.token_urlsafe(32)
-        proxy, proxy_url = start_gate_proxy(url, jira_user, proxy_token, logins)
-        mcp_env = build_mcp_env(proxy_url, jira_user, proxy_token, files_dir)
-    else:
-        mcp_env = build_mcp_env(url, jira_user, jira_password, files_dir)
+            proxy_token = secrets.token_urlsafe(32)
+            proxy, proxy_url = start_gate_proxy(
+                url, jira_user, jira_password, gate_user, gate_password, proxy_token
+            )
+            mcp_env = build_mcp_env(proxy_url, basic_login(jira_user, proxy_token), files_dir)
+        else:
+            mcp_env = build_mcp_env(url, basic_login(jira_user, jira_password), files_dir)
 
     port = free_port()
     mcp_path = "/mcp/" + secrets.token_urlsafe(32)
