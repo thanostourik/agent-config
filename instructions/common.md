@@ -29,10 +29,6 @@
   flags, or wrappers on top of your earlier work. If this changes the agreed plan, share the new
   design first.
 
-## Remote GitHub and Jira unlock
-
-After one-time `session-unlock` (or `github-ssh-unlock` + `mcp-atlassian-start --unlock`), git and Jira survive reboot with no command and no prompt. Do not restart `t3code.service`. If git or Jira is still locked, that one-time setup did not finish: run those commands, using `request_secret` in T3.
-
 ## Plans & AI workflow artifacts
 
 - Plans are files directly in `.plans/` (no subfolders), named `YYYY-MM-DD-short-slug.md`, and are
