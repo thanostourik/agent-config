@@ -8,6 +8,10 @@ request with the real username and password, and forwards every request with
 the session cookie. mcp-atlassian talks only to this process using a random
 per-session token, so mcp-atlassian never sees the real Jira or Authentik
 passwords.
+
+Jira builds attachment addresses from its own address, and mcp-atlassian
+downloads only from the address it was given, so this process points them at
+itself.
 """
 
 import base64
@@ -17,6 +21,7 @@ import hmac
 import http.client
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -67,6 +72,9 @@ class Gate:
         self.user = os.environ["JIRA_USERNAME"]
         self.password = os.environ["JIRA_API_TOKEN"]
         self.proxy_token = os.environ.get("JIRA_PROXY_TOKEN") or self.password
+        self.attachment_address = re.compile(
+            rb'("content"\s*:\s*")(?i:' + re.escape(self.upstream.rstrip("/").encode())
+            + rb")(?=/)")
         self.cookies = {}
         self.lock = threading.Lock()
         self.login_lock = threading.Lock()
@@ -217,6 +225,14 @@ class Gate:
                 self.absorb(headers)
         return status, headers, payload
 
+    def point_attachments_here(self, path, headers, payload):
+        kind = next((value for key, value in headers if key.lower() == "content-type"), "")
+        # A downloaded file may itself be JSON with such an address in it.
+        if not path.startswith("/rest/") or not kind.lower().startswith("application/json"):
+            return payload
+        return self.attachment_address.sub(
+            rb"\g<1>" + f"http://{self.listen_host}".encode(), payload)
+
     def rewrite(self, value):
         parts = urllib.parse.urlsplit(value)
         if parts.scheme not in ("http", "https") or parts.hostname != self.parts.hostname:
@@ -261,6 +277,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(payload)
             return
         status, headers, payload = self.gate.exchange(self.command, self.path, self.headers, body)
+        payload = self.gate.point_attachments_here(self.path, headers, payload)
         self.send_response(status)
         for key, value in headers:
             lowered = key.lower()

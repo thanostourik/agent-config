@@ -69,6 +69,37 @@ removes the `bro` skill from every tool:
 Then run `./sync --apply`. [docs/configuration.md](docs/configuration.md) lists
 everything you can set.
 
+## Jira
+
+Sync can install a Jira MCP server for every tool, so an agent can read and write Jira
+issues. You add the Jira URL to `config.json`. [SETUP.md](SETUP.md#jira-mcp) has the steps.
+
+The server needs your Jira login. There are two ways to give it one, and you choose for
+each Jira instance:
+
+| | Bitwarden (the default) | foblet |
+|---|---|---|
+| Setting on the instance | none | `"foblet": true` |
+| Who holds the login | Your own user, in a file only you can open | foblet, a background service that runs as its own Linux user |
+| Can an agent read the login? | Yes | No |
+| What the machine needs | The Bitwarden CLI (`bw`), and your master password once | foblet, installed and running |
+
+foblet is a separate tool. It keeps credentials under its own Linux user, so the programs
+of your user can use them but never read them.
+
+An instance without `"foblet": true` uses Bitwarden, as it always did. It never needs
+foblet.
+
+To switch an instance to foblet, add `"foblet": true` to it in `config.json`:
+
+```json
+{ "mcp": { "jira": { "instances": { "work": { "url": "<Jira URL>", "foblet": true } } } } }
+```
+
+Then run `./sync --apply`. To switch back, remove `"foblet": true` and run it again.
+[SETUP.md](SETUP.md#jira-mcp) says what foblet needs before the switch and what to clean
+up after it.
+
 ## More
 
 - [docs/skills.md](docs/skills.md): every skill and script, and what it does.
