@@ -38,7 +38,9 @@ it fail. It drives only that feature while it works, and runs `bin/verify affect
 at the end.
 
 All runs on the machine share one queue. The queue keeps 20% of the memory free, and
-starts a drive of few features before a drive of many.
+starts a drive of few features before a drive of many. It also keeps 20% free under every
+cgroup memory limit that `verify` or its Docker containers run under, such as a TourikOS
+world or its container slice.
 
 In any repository, you can add "with verify" to a request. The `with-verification` skill
 then finds the project's `verify-<app>` skill and runs it before the agent calls the work
