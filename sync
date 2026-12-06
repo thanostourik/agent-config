@@ -360,10 +360,11 @@ def apply_foblet_modules(changes):
                        'foblet module add "$d/$1.toml" || { s=$?; foblet module rm "$1" '
                        '2>/dev/null; }; rm -rf "$d"; exit ${s:-0}', "sh", name]
         if subprocess.run(command, input=contents).returncode:
-            raise ValueError(f"sudo could not {'remove' if contents is None else 'install'} "
-                             f"the foblet module {name}, and nothing else was changed: run "
-                             "./sync --apply in a terminal on the machine itself, not inside "
-                             "a TourikOS session, or with SUDO_ASKPASS set")
+            raise ValueError(f"could not {'remove' if contents is None else 'install'} the "
+                             f"foblet module {name} (see the message above), and no file was "
+                             "changed. If sudo refused, run ./sync --apply in a terminal on the "
+                             "machine itself, not inside a TourikOS session, or with "
+                             "SUDO_ASKPASS set")
 
 
 def mcp_gui_env():
