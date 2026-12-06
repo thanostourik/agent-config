@@ -51,7 +51,7 @@ only when you type `/skill-name` (`$skill-name` in Codex).
 | Pull requests | `file-pr`, `modernize`, `takeover`, `tourik`, `squash-merge-pr` |
 | Reviews | `peer-review`, `peer-review-loop`, `depatch` |
 | Planning and writing | `grill-me`, `html-communication`, `draftie`, `bro` |
-| Coordination and tickets | `t3-fan-out`, `create-jira-issue` |
+| Coordination and tickets | `t3-fan-out`, `create-jira-issue`, `foblet-jira` |
 | Verification | `create-project-local-stack`, `create-project-verification-skill`, `maintain-project-verification-skill`, `with-verification` |
 
 [docs/skills.md](docs/skills.md) says what each one does.
@@ -68,6 +68,26 @@ removes the `bro` skill from every tool:
 
 Then run `./sync --apply`. [docs/configuration.md](docs/configuration.md) lists
 everything you can set.
+
+## Jira
+
+Sync can give every tool access to your Jira sites, so an agent can read and write issues.
+You add each Jira URL to `config.json`. [SETUP.md](SETUP.md#jira-mcp) has the steps.
+
+Agents need your Jira login. You choose for each Jira site where it comes from:
+
+| | Bitwarden (the default) | foblet |
+|---|---|---|
+| Setting on the instance | none | `"foblet": true` |
+| What the agent uses | a Jira MCP server | the `foblet jira` command, through the `foblet-jira` skill |
+| Who holds the login | your own user, in a file only you can open | foblet, a background service that runs as its own Linux user |
+| Can an agent read the login? | yes | no |
+| What the machine needs | the Bitwarden CLI (`bw`), and your master password once | [foblet](https://github.com/thanostourik/foblet), installed and connected to your password manager |
+
+A site without `"foblet": true` keeps working as before and never needs foblet. To switch a
+site, add `"foblet": true` to it and run `./sync --apply`. Sync does the rest, including the
+Authentik sign-in for a site behind it; [SETUP.md](SETUP.md#with-foblet) has the details and how
+to switch back.
 
 ## More
 

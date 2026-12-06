@@ -10,6 +10,7 @@
     "depatch": { "enabled": true },
     "draftie": { "enabled": true },
     "file-pr": { "enabled": true },
+    "foblet-jira": { "enabled": true },
     "grill-me": { "enabled": true },
     "html-communication": { "enabled": true },
     "maintain-project-verification-skill": { "enabled": true },

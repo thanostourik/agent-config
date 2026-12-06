@@ -81,7 +81,7 @@ Two things to keep as they are:
   call, only those URLs are read, and Bitwarden is never left unlocked or
   running. `systemctl --user stop jira-cred-agent` clears the cached
   credentials from RAM and removes the socket; stopping `jira-mcp-<hash>` stops
-  the persistent MCP daemon. When a Jira instance is configured, sync also
+  the persistent MCP daemon. When a Jira instance that uses Bitwarden is configured, sync also
   writes `~/.config/agent-config/jira-urls` and the login autostart entry
   `~/.config/autostart/jira-vault-unlock.desktop`, which runs
   `mcp-atlassian-start --unlock` to pre-cache the logins and warm up the
@@ -105,7 +105,36 @@ Two things to keep as they are:
   `mcp.jira.instances` holds Jira URLs. It is empty in `config.defaults.json`;
   add instances only in `config.json`. `"gate": true` on an instance adds
   `--gate`. A missing `gate` and `"gate": false` keep the direct connection.
-  One instance is installed as MCP
+  `"foblet": true` on an instance replaces its MCP server with the
+  `foblet-jira` skill: foblet, a separate service that runs as its own Linux
+  user, holds the login, and agents call `foblet jira --url <url>`. Its URL
+  must be `https://host` or `https://host/path`, with a host name, no login,
+  query, fragment, space, apostrophe, control or non-ASCII character, no `.` or
+  `..` segment, valid `%` escapes, and a port, if any, without leading zeros. A skill whose `SKILL.md` holds
+  `{{jira.foblet}}` gets the URLs of those instances there, joined like a
+  skill default list, and installs only when at least one instance uses
+  foblet. With `"gate": true` too, sync installs the foblet module
+  `<key in lower case>-gate`: a `basic` front login for the URL's host with
+  the entry `<url>/auth-gate`. It runs `sudo foblet module add` on a copy in a
+  folder only root can write (`sudo -A` when `SUDO_ASKPASS` is set), and
+  `sudo foblet module rm` once the module is no longer wanted. It removes
+  every module that goes or changes before it adds any, because foblet refuses
+  a module whose host another module holds, and removes a module again when
+  its add fails. Its first line marks it as sync's: sync removes only modules
+  with that mark, and stops on an unmarked module with the name it wants. When
+  a foblet instance's URL is still in `jira-urls`, sync then stops
+  `jira-cred-agent` and `jira-mcp-*`, so Bitwarden's copy of that login leaves
+  memory. Both happen before sync writes any file, so a refused `sudo` changes
+  nothing. With a
+  foblet instance, sync first checks that `foblet module list` shows the
+  official `jira` module. It does all this only when it runs for the real
+  home folder, never with `--home` set to another folder. foblet sends a
+  front login with every request to its host, so a gated foblet instance that
+  shares its host with another foblet instance stops sync, and so does a gated
+  foblet instance on Jira Cloud, whose API token needs the same header. A foblet instance
+  needs no Bitwarden, so it adds nothing to `jira-urls` or the autostart
+  entry. A missing `foblet` and `"foblet": false` keep Bitwarden.
+  One Bitwarden instance is installed as MCP
   server `jira`; two or more use the instance keys. An instance key starts
   with a letter and uses only letters, digits, `_`, and `-`. Sync merges those
   servers into each tool's MCP config and never writes credentials.
@@ -273,6 +302,9 @@ nothing else. It owns two kinds of items:
   Cursor hook files, `bin/` scripts, the Jira login autostart entry
 - entries inside a file that belongs to a tool: the `hooks` key in
   `~/.claude/settings.json`, and each Jira server in the six MCP files
+
+Outside the home folder it owns only the foblet modules it marked, described
+under `config.defaults.json` above; `state.json` does not list them.
 
 `~/.config/agent-config/state.json` lists every item sync installed, with a
 hash of what it wrote. An item on disk is clean when it equals what sync wants
