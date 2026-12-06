@@ -75,7 +75,9 @@ foblet holds the login, so agents can use it but never read it.
    The password manager holds the Authentik login as an item whose URI is the Jira URL plus
    `/auth-gate`, as with Bitwarden. Copy, read and add the file again whenever sync changes it. When sync deletes the file (the instance drops `"gate"` or `"foblet"`, is renamed
    or removed, or Jira is turned off), run `sudo foblet module rm <old key>-gate`. After a
-   rename, do that before you add the new file: foblet takes one module per host. Gate works
+   rename, do that before you add the new file: foblet takes one module per host. If an agent
+   used the Jira before the module was in, foblet pauses that Jira's login for up to an hour;
+   `sudo systemctl restart foblet` ends the pause. Gate works
    only on a self-hosted Jira: sync refuses it on Jira Cloud.
 6. If the instance used Bitwarden before, its login is still cached where agents can read it.
    Clear it with `systemctl --user stop jira-cred-agent 'jira-mcp-*.service'`. The instances
