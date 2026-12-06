@@ -249,8 +249,9 @@ def valid_foblet_url(url):
     address = urlsplit(url)
     host = FOBLET_HOST.fullmatch(address.netloc)
     return (address.scheme == "https" and host is not None and int(host[1] or 1) <= 65535
-            and url.isascii() and not any(c <= " " or c in "?#\x7f" for c in url)
-            and not re.search(r"%(?![0-9A-Fa-f]{2})", url))
+            and url.isascii() and not any(c <= " " or c in "?#'\x7f" for c in url)
+            and not re.search(r"%(?![0-9A-Fa-f]{2})", url)
+            and not {".", ".."} & set(address.path.split("/")))
 
 
 def foblet_host(url):
