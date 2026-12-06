@@ -13,7 +13,8 @@
 # verify room               wait until the machine has room for one more browser session or process
 # Options: --jobs N (default: the skill's jobs file, else the machine's cores), --deadline SECONDS per feature (default 180).
 # Every verify on the machine shares one queue: a feature starts only while VERIFY_RESERVE percent of memory
-# (default 20, or ~/.config/verify/reserve) stays free, with at least one feature running. A feature of a drive
+# (default 20, or ~/.config/verify/reserve) stays free, with at least one feature running. That holds for the machine
+# and for every cgroup memory limit above the runner or the stack's Docker containers. A feature of a drive
 # with fewer features starts first.
 set -uo pipefail
 
@@ -516,9 +517,58 @@ meminfo() { awk -v key="$1:" '$1 == key { print int($2 / 1024) }' /proc/meminfo;
 
 can_queue() { [[ -r /proc/meminfo ]] && command -v flock > /dev/null; }
 
-reserve_mb() { echo $(($(meminfo MemTotal) * $(reserve_percent) / 100)); }
+# Inactive file pages count as free: the kernel drops that page cache before it kills anything in the cgroup.
+cgroup_limits() {
+  local path=$1 dir limit used inactive
+  [[ "$path" == /* && "$path" != *..* ]] || return 0
+  while [[ -n "$path" ]]; do
+    dir=/sys/fs/cgroup$path limit="" used=""
+    read -r limit 2> /dev/null < "$dir/memory.max"
+    read -r used 2> /dev/null < "$dir/memory.current"
+    if [[ "$limit" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ ]]; then
+      inactive=$(awk '$1 == "inactive_file" { print $2 }' "$dir/memory.stat" 2> /dev/null)
+      echo "$path $(((limit - used + ${inactive:-0}) / 1048576)) $((limit / 1048576))"
+    fi
+    path=${path%/*}
+  done
+}
 
-# Runs under the pool's lock. A slot started in the last 20 s has not shown up in MemAvailable yet, so each counts a browser's worth.
+# The grep drops a PID from another PID namespace, whose cgroup would be some other process's.
+# It prints the parent: the container's own cgroup holds that one container's limit, not the room for new ones.
+container_cgroup() {
+  local id pid path
+  command -v docker > /dev/null || return 0
+  read -r id < <(timeout 10 docker ps -q --no-trunc 2> /dev/null)
+  [[ -n "$id" ]] || return 0
+  pid=$(timeout 10 docker inspect -f '{{.State.Pid}}' "$id" 2> /dev/null) || return 0
+  path=$(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2> /dev/null | grep -F "$id") && echo "${path%/*}"
+}
+
+rooms() {
+  local percent path free limit own=" "
+  percent=$(reserve_percent)
+  echo "host $(meminfo MemAvailable) $(($(meminfo MemTotal) * percent / 100)) 1"
+  while read -r path free limit; do
+    own+="$path "
+    echo "$path $free $((limit * percent / 100)) 1"
+  done < <(cgroup_limits "$(sed -n 's/^0:://p' /proc/self/cgroup)")
+  while read -r path free limit; do
+    [[ "$own" == *" $path "* ]] || echo "$path $free $((limit * percent / 100)) 0"
+  done < <(cgroup_limits "$(cat "$cache/container-cgroup" 2> /dev/null)")
+}
+
+# A limit that up did not measure counts the copy's whole stack, as the machine saw it.
+stack_mb() { awk -v name="$1" 'NF == 1 || $2 == "host" { host = $1 } $2 == name { mb = $1 } END { print (mb != "" ? mb : host + 0) }' "$cache/stack-mb" 2> /dev/null; }
+
+has_room() {
+  local count=$1 stack=$2 name free reserve own mb=0
+  while read -r name free reserve own; do
+    [[ -n "$stack" ]] && mb=$(stack_mb "$name")
+    ((free - count * (mb + own * browser_mb) >= reserve)) || return 1
+  done < <(rooms)
+}
+
+# Runs under the pool's lock. A slot started in the last 20 s has not shown up in free memory yet, so each counts a browser's worth.
 # A feature waits while one of a drive with fewer features waits too, so a fix loop does not queue behind a long drive.
 admit() {
   local holder=$1 size=$2 entry other started pid recent=0 running=0
@@ -540,7 +590,7 @@ admit() {
     ((started >= EPOCHSECONDS - 20)) && recent=$((recent + 1))
   done
   if ((running + recent)); then
-    (($(meminfo MemAvailable) - (recent + 1) * browser_mb >= $(reserve_mb))) || return 1
+    has_room $((recent + 1)) "" || return 1
   fi
   rm -f "$room_pool/wait-$holder"
   echo "$EPOCHSECONDS $holder" > "$room_pool/slot-$holder"
@@ -766,8 +816,8 @@ drive() {
   }
   # A lane pays off only when the '# alone' work is well over the time a copy takes to start, and only while the copy and the feature it runs fit beside the reserve.
   add_lanes() {
-    local most launch stack want lane
-    can_queue && stack=$(cat "$cache/stack-mb" 2> /dev/null) || return 0
+    local most launch want lane
+    can_queue && [[ -s "$cache/stack-mb" ]] || return 0
     most=$(cat "$skill/lanes" 2> /dev/null || echo 0)
     launch=$(cat "$cache/lane-seconds" 2> /dev/null || echo 120)
     ((launch > 0)) || launch=1
@@ -775,7 +825,7 @@ drive() {
     ((want > most)) && want=$most
     ((want > ${#alone[@]} - 1)) && want=$((${#alone[@]} - 1))
     for ((lane = count + 1; lane <= want; lane++)); do
-      (($(meminfo MemAvailable) - (lane - count) * (stack + browser_mb) >= $(reserve_mb))) || break
+      has_room $((lane - count)) stack || break
       claim_lane "$lane" || break
       start_lane "$lane" &
       exec 5>&-
@@ -876,7 +926,7 @@ up_env() {
       on_lane "$lane" "$skill/bin/cleanup.sh" || { echo "verify: cleanup.sh failed for lane $lane" >&2; return 1; }
     done
   fi
-  [[ -r /proc/meminfo ]] && before=$(meminfo MemAvailable)
+  [[ -r /proc/meminfo ]] && before=$(rooms)
   began=$SECONDS since=$EPOCHSECONDS
   if ((count == 0)); then
     on_lane 0 "$skill/bin/launch.sh" "$@" > "$cache/launch-0.log" 2>&1 < /dev/null || {
@@ -908,9 +958,10 @@ up_env() {
   ((count)) || on_lane 0 doctor "$cache/doctor-0.log" || unhealthy+=(0)
   for lane in "${unhealthy[@]}"; do echo "verify: doctor.sh failed after launch on lane $lane, see $cache/doctor-$lane.log" >&2; done
   ((${#unhealthy[@]} == 0)) || return 1
+  container_cgroup > "$cache/container-cgroup"
   if [[ -f "$cache/run-id.unmeasured" && -n "$before" ]]; then
-    used=$(((before - $(meminfo MemAvailable)) / (count + 1)))
-    ((used > 0)) && echo "$used" > "$cache/stack-mb"
+    used=$(rooms | awk -v copies=$((count + 1)) 'NR == FNR { was[$1] = $2; next } $1 in was { mb = int((was[$1] - $2) / copies); print (mb > 0 ? mb : 0), $1 }' <(echo "$before") -)
+    [[ "$used" =~ ^[1-9][0-9]*\ host ]] && echo "$used" > "$cache/stack-mb"
     echo $((SECONDS - began)) > "$cache/lane-seconds"
     rm -f "$cache/run-id.unmeasured"
   fi
