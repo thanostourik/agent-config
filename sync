@@ -37,7 +37,7 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
@@ -104,7 +104,9 @@ SKILL_DEFAULT = re.compile(r"\{\{defaults\.([a-z][a-z0-9_]*)\}\}")
 ALLOW_RESTRICTED = "{{allow.restricted}}"
 ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
 JIRA_FOBLET = "{{jira.foblet}}"
-FOBLET_HOST = re.compile(r"[A-Za-z0-9.-]+(?::([1-9][0-9]{0,4}))?")
+FOBLET_HOST = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*"
+    r"(?::([1-9][0-9]{0,4}))?")
 FOBLET_MODULES = ".config/agent-config/foblet-modules"
 STATE = ".config/agent-config/state.json"
 BACKUPS = ".config/agent-config/backups"
@@ -251,7 +253,8 @@ def valid_foblet_url(url):
     return (address.scheme == "https" and host is not None and int(host[1] or 1) <= 65535
             and url.isascii() and not any(c <= " " or c in "?#'\x7f" for c in url)
             and not re.search(r"%(?![0-9A-Fa-f]{2})", url)
-            and not {".", ".."} & set(address.path.split("/")))
+            and not {".", ".."} & {segment.split(";")[0]
+                                   for segment in re.split(r"[/\\]", unquote(address.path))})
 
 
 def foblet_host(url):

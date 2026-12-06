@@ -57,7 +57,8 @@ foblet holds the login, so agents can use it but never read it.
    sudo cat "$copy"
    ```
 
-   It must say exactly this, with the Jira URL's host and the Jira URL:
+   It must say exactly this, with the Jira URL's host in lower case and without `:443`, and the
+   Jira URL without a slash at the end:
 
    ```toml
    [front]
