@@ -104,6 +104,7 @@ SKILL_DEFAULT = re.compile(r"\{\{defaults\.([a-z][a-z0-9_]*)\}\}")
 ALLOW_RESTRICTED = "{{allow.restricted}}"
 ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
 JIRA_FOBLET = "{{jira.foblet}}"
+FOBLET_HOST = re.compile(r"[A-Za-z0-9.-]+(?::([1-9][0-9]{0,4}))?")
 FOBLET_MODULES = ".config/agent-config/foblet-modules"
 STATE = ".config/agent-config/state.json"
 BACKUPS = ".config/agent-config/backups"
@@ -246,12 +247,13 @@ def jira_instances(config):
 
 def valid_foblet_url(url):
     address = urlsplit(url)
-    try:
-        address.port
-    except ValueError:
-        return False
-    return (address.scheme == "https" and bool(address.hostname) and "@" not in address.netloc
-            and not address.query and not address.fragment and "?" not in url and "#" not in url)
+    host = FOBLET_HOST.fullmatch(address.netloc)
+    return (address.scheme == "https" and host is not None and int(host[1] or 1) <= 65535
+            and "?" not in url and "#" not in url and not any(c.isspace() for c in url))
+
+
+def foblet_host(url):
+    return urlsplit(url).netloc.lower().removesuffix(":443")
 
 
 def jira_servers(config):
@@ -265,24 +267,26 @@ def jira_servers(config):
 
 def foblet_modules(config, home):
     """Return the front login module file of each foblet instance behind the gate."""
+    instances = [(name, url, gate) for name, url, gate, foblet in jira_instances(config)
+                 if foblet]
+    hosts = [foblet_host(url) for _name, url, _gate in instances]
     modules = {}
-    hosts = set()
-    for name, url, gate, foblet in jira_instances(config):
-        if not (foblet and gate):
+    for name, url, gate in instances:
+        if not gate:
             continue
+        host = foblet_host(url)
+        if hosts.count(host) > 1:
+            raise ValueError(f"config.json mcp.jira.instances: {name} has \"gate\": true, "
+                             f"and foblet would send its front login to every foblet "
+                             f"instance on {host}: keep one foblet instance per gated host")
         module = f"{name.lower()}-gate"
         target = home / FOBLET_MODULES / f"{module}.toml"
         if target in modules:
             raise ValueError(f"config.json mcp.jira.instances: two instance keys make the "
                              f"foblet module name {module!r}")
-        host = urlsplit(url).netloc.lower().removesuffix(":443")
-        if host in hosts:
-            raise ValueError(f"config.json mcp.jira.instances: two foblet instances with "
-                             f"\"gate\": true are on {host}, and foblet takes one front "
-                             "login per host")
-        hosts.add(host)
+        login = url.rstrip("/") + "/auth-gate"
         modules[target] = (f"[front]\nhosts = [{json.dumps(host)}]\n"
-                           f"login = {json.dumps(url.rstrip('/') + '/auth-gate')}\n"
+                           f"login = {json.dumps(login, ensure_ascii=False)}\n"
                            'type = "basic"\n').encode()
     return modules
 

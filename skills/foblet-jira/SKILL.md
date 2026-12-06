@@ -41,3 +41,6 @@ foblet jira --url <Jira address> view PROJ-123
   processes. Adding or changing a login is the user's job.
 - If a command fails because of foblet (it is not installed, not running, or has no login for the
   address), run `foblet status`, tell the user what it says is missing, and stop.
+- If connecting to `/run/foblet/api.sock` fails with `Operation not permitted`, your sandbox
+  blocks it. Run the command again outside the sandbox if your tool lets you ask for that;
+  otherwise tell the user.
