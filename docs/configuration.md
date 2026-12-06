@@ -49,7 +49,9 @@ These are only defaults. A model or effort you name in a request always wins.
 
 ### Jira
 
-Jira URLs go in `config.json` too. Follow [SETUP.md](../SETUP.md#jira-mcp).
+Jira URLs go in `config.json` too. Each Jira instance gets its login from Bitwarden, which is
+the default, or from foblet when you add `"foblet": true` to it. Follow
+[SETUP.md](../SETUP.md#jira-mcp).
 
 ## Hide agent work from clients
 
