@@ -48,8 +48,16 @@ foblet holds the login, so agents can use it but never read it.
 5. When the instance also sets `"gate": true`, sync writes the module file
    `~/.config/agent-config/foblet-modules/<key>-gate.toml` (the key in lower case). It tells
    foblet to send the Authentik login with every request to that Jira's host. Agents can write
-   to that folder, and a changed file could send a login elsewhere, so the user reads the file
-   first. It must say exactly this, with the Jira URL's host and the Jira URL:
+   to that folder, and a changed file could send a login elsewhere, so the user copies it where
+   only root can write, reads that copy, and installs that copy:
+
+   ```sh
+   copy=$(sudo mktemp -d)/<key>-gate.toml
+   sudo cp ~/.config/agent-config/foblet-modules/<key>-gate.toml "$copy"
+   sudo cat "$copy"
+   ```
+
+   It must say exactly this, with the Jira URL's host and the Jira URL:
 
    ```toml
    [front]
@@ -58,15 +66,14 @@ foblet holds the login, so agents can use it but never read it.
    type = "basic"
    ```
 
-   Then the user installs it:
+   Only then:
 
    ```sh
-   sudo foblet module add ~/.config/agent-config/foblet-modules/<key>-gate.toml
+   sudo foblet module add "$copy"
    ```
 
    The password manager holds the Authentik login as an item whose URI is the Jira URL plus
-   `/auth-gate`, as with Bitwarden. Read the file and run the command again whenever sync
-   changes it. When sync deletes the file (the instance drops `"gate"` or `"foblet"`, is renamed
+   `/auth-gate`, as with Bitwarden. Copy, read and add the file again whenever sync changes it. When sync deletes the file (the instance drops `"gate"` or `"foblet"`, is renamed
    or removed, or Jira is turned off), run `sudo foblet module rm <old key>-gate`. After a
    rename, do that before you add the new file: foblet takes one module per host. Gate works
    only on a self-hosted Jira: sync refuses it on Jira Cloud.

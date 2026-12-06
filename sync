@@ -249,7 +249,7 @@ def valid_foblet_url(url):
     address = urlsplit(url)
     host = FOBLET_HOST.fullmatch(address.netloc)
     return (address.scheme == "https" and host is not None and int(host[1] or 1) <= 65535
-            and url.isascii() and not any(c.isspace() or c in "?#" for c in url)
+            and url.isascii() and not any(c <= " " or c in "?#\x7f" for c in url)
             and not re.search(r"%(?![0-9A-Fa-f]{2})", url))
 
 
@@ -285,7 +285,7 @@ def foblet_modules(config, home):
         if target in modules:
             raise ValueError(f"config.json mcp.jira.instances: two instance keys make the "
                              f"foblet module name {module!r}")
-        if host.endswith(".atlassian.net"):
+        if urlsplit(url).hostname.endswith(".atlassian.net"):
             raise ValueError(f"config.json mcp.jira.instances.{name}: Jira Cloud takes its "
                              "API token in the Authorization header, which a gate takes too: "
                              "remove \"gate\"")

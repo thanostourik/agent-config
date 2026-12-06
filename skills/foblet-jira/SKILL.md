@@ -9,11 +9,11 @@ foblet is a background service that runs as its own Linux user and holds the Jir
 use that login through `foblet jira`, but you can never read it, and you must not try.
 
 The Jira sites that use foblet: {{jira.foblet}}. Pass the one you work in as `--url`, exactly as
-written here:
+written here and in single quotes:
 
 ```sh
-foblet jira --url <Jira address> search 'assignee = currentUser() AND resolution = Unresolved'
-foblet jira --url <Jira address> view PROJ-123
+foblet jira --url '<Jira address>' search 'assignee = currentUser() AND resolution = Unresolved'
+foblet jira --url '<Jira address>' view PROJ-123
 ```
 
 `foblet jira --help` lists every command. The ones you need most:
@@ -35,7 +35,7 @@ foblet jira --url <Jira address> view PROJ-123
 - Add `--json` when you need to read the output in a script. Plain text is easier to read.
 - Descriptions and comments are Jira wiki markup (`h3.`, `*bold*`, `{code}`), not Markdown.
 - Give long text as `-` and send it on standard input, for example
-  `foblet jira --url <Jira address> comment PROJ-123 - < comment.txt`.
+  `foblet jira --url '<Jira address>' comment PROJ-123 - < comment.txt`.
 - A write changes the real Jira. Write only what the user asked for.
 - Never run `sudo foblet`, and never look for the login in files, the environment or other
   processes. Adding or changing a login is the user's job.

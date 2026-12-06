@@ -109,7 +109,7 @@ Two things to keep as they are:
   `foblet-jira` skill: foblet, a separate service that runs as its own Linux
   user, holds the login, and agents call `foblet jira --url <url>`. Its URL
   must be `https://host` or `https://host/path`, with a host name, no login,
-  query, fragment, space or non-ASCII character, valid `%` escapes, and a port,
+  query, fragment, space, control or non-ASCII character, valid `%` escapes, and a port,
   if any, without leading zeros. A skill whose `SKILL.md` holds
   `{{jira.foblet}}` gets the URLs of those instances there, joined like a
   skill default list, and installs only when at least one instance uses
