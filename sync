@@ -302,26 +302,48 @@ def foblet_modules(config):
     return modules
 
 
+def check_foblet_jira():
+    try:
+        listed = subprocess.run(["foblet", "module", "list"], capture_output=True, text=True)
+    except FileNotFoundError:
+        listed = None
+    if not listed or listed.returncode or not re.search(r"^jira\s", listed.stdout, re.M):
+        raise ValueError('a Jira instance with "foblet": true needs foblet v0.1.0-rc.2 or '
+                         'newer, which has "foblet jira"; this machine has none')
+
+
 def foblet_module_changes(modules):
     """Return module name -> contents to install, or None to remove a module sync wrote."""
     installed = {}
     if FOBLET_MODULES.is_dir():
         for path in FOBLET_MODULES.glob("*.toml"):
             contents = path.read_bytes()
-            if path.stem in modules or contents.startswith(FOBLET_MODULE_MARK):
+            if contents.startswith(FOBLET_MODULE_MARK):
                 installed[path.stem] = contents
+            elif path.stem in modules:
+                raise ValueError(f"{path} was not written by sync: rename the Jira instance, "
+                                 "or remove that module with sudo foblet module rm")
     changes = {name: contents for name, contents in modules.items()
                if installed.get(name) != contents}
     changes.update(dict.fromkeys(installed.keys() - modules.keys()))
-    if any(changes.values()) and not shutil.which("foblet"):
-        raise ValueError('a Jira instance with "foblet": true and "gate": true needs foblet, '
-                         "which is not installed")
     return changes
+
+
+def bitwarden_logins_to_drop(home, config):
+    """Whether a Jira login that moved to foblet may still sit in Bitwarden's cache."""
+    path = home / JIRA_URLS
+    cached = set(path.read_text().split()) if path.is_file() else set()
+    return any({url, f"{url.rstrip('/')}/auth-gate"} & cached
+               for _name, url, _gate, foblet in jira_instances(config) if foblet)
+
+
+def removals_first(changes):
+    return sorted(changes.items(), key=lambda item: (item[1] is not None, item[0]))
 
 
 def apply_foblet_modules(changes):
     sudo = ["sudo", "-A"] if os.environ.get("SUDO_ASKPASS") else ["sudo"]
-    for name, contents in sorted(changes.items()):
+    for name, contents in removals_first(changes):
         if contents is None:
             command = [*sudo, "foblet", "module", "rm", name]
         else:
@@ -332,8 +354,9 @@ def apply_foblet_modules(changes):
                        "sh", f"{name}.toml"]
         if subprocess.run(command, input=contents).returncode:
             raise ValueError(f"sudo could not {'remove' if contents is None else 'install'} "
-                             f"the foblet module {name}: run ./sync --apply in a terminal, "
-                             "or with SUDO_ASKPASS set")
+                             f"the foblet module {name}, and nothing else was changed: run "
+                             "./sync --apply in a terminal on the machine itself, not inside "
+                             "a TourikOS session, or with SUDO_ASKPASS set")
 
 
 def mcp_gui_env():
@@ -953,7 +976,10 @@ def main():
     config = load_config()
     modules = foblet_modules(config)
     real_home = home == Path.home().resolve()
+    if real_home and any(foblet for *_rest, foblet in jira_instances(config)):
+        check_foblet_jira()
     module_changes = foblet_module_changes(modules) if real_home else {}
+    stop_bitwarden = real_home and bitwarden_logins_to_drop(home, config)
     hooks_by_tool = tool_hooks(config)
     files, executable = desired_files(config, home, hooks_by_tool)
     entries = desired_entries(config, home, hooks_by_tool)
@@ -985,12 +1011,11 @@ def main():
     blocked = announce(home, verbs, args.replace_existing,
                        {key: parent for key, parent in parents.items() if parent})
     blocked |= announce(home, entry_verbs, args.replace_existing, {})
-    for name, contents in sorted(module_changes.items()):
+    for name, contents in removals_first(module_changes):
         print(f"FOBLET MODULE {'REMOVE' if contents is None else 'INSTALL'} (sudo): {name}")
-    stop_bitwarden = real_home and verbs.get(JIRA_URLS, "").startswith(("delete", "forget"))
     if stop_bitwarden:
-        print("STOP: jira-cred-agent and jira-mcp-* (no Jira instance uses Bitwarden, "
-              "so nothing may keep its login)")
+        print("STOP: jira-cred-agent and jira-mcp-* (a Jira login moved to foblet, so "
+              "Bitwarden's copy must not stay in memory)")
 
     changes = {}
     for key, verb in entry_verbs.items():
@@ -1025,7 +1050,8 @@ def main():
         print("No files written. Review destinations before using --replace-existing.")
         return 2
     writes = [key for key, verb in verbs.items() if verb not in ("keep", "forget")]
-    if not writes and not rewrites and new_state == state and not module_changes:
+    if (not writes and not rewrites and new_state == state and not module_changes
+            and not stop_bitwarden):
         print("No changes needed." if files or entries else
               "No populated sources; empty placeholders skipped.")
         return 0
@@ -1035,6 +1061,13 @@ def main():
         print("Preview only. Use --apply to write these changes.")
         return 0
 
+    # These come before any file, so a refused sudo leaves the MCP server in place.
+    if stop_bitwarden and subprocess.run(["systemctl", "--user", "stop",
+                                          "jira-cred-agent*.service",
+                                          "jira-mcp-*.service"]).returncode:
+        raise ValueError("could not stop jira-cred-agent and jira-mcp-*, and nothing else "
+                         "was changed; run ./sync --apply again")
+    apply_foblet_modules(module_changes)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     for relative, contents in rewrites.items():
         path, raw, _data = shared[relative]
@@ -1062,12 +1095,6 @@ def main():
             if verb == "replace+backup":
                 back_up(home, key, stamp)
             write_file(target, files[target], stamp, target in executable)
-    apply_foblet_modules(module_changes)
-    if stop_bitwarden:
-        if subprocess.run(["systemctl", "--user", "stop", "jira-cred-agent*.service",
-                           "jira-mcp-*.service"]).returncode:
-            raise ValueError("could not stop jira-cred-agent and jira-mcp-*; run ./sync "
-                             "--apply again")
     # The state file goes last: after a crash the next run finds the written
     # items equal to what it wants and records them then.
     write_file(home / STATE, (json.dumps(new_state, indent=2) + "\n").encode(), stamp)

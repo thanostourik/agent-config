@@ -8,8 +8,10 @@ description: Use for any work in the Jira at {{jira.foblet}}, such as searching 
 foblet is a background service that runs as its own Linux user and holds the Jira login. You can
 use that login through `foblet jira`, but you can never read it, and you must not try.
 
-The Jira sites that use foblet: {{jira.foblet}}. Pass the one you work in as `--url`, exactly as
-written here and in single quotes:
+The Jira sites that use foblet: {{jira.foblet}}. They have no Jira MCP server: wherever a skill
+or an instruction says to use the Jira MCP for one of them, such as reading a ticket, use
+`foblet jira` instead. Pass the site you work in as `--url`, exactly as written here and in
+single quotes:
 
 ```sh
 foblet jira --url '<Jira address>' search 'assignee = currentUser() AND resolution = Unresolved'

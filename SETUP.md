@@ -43,7 +43,9 @@ The TourikOS and desktop setups install it.
 2. `./sync --apply`. When it installs or removes foblet's sign-in module it runs `sudo`, which
    asks for the password in a terminal. With no terminal, set `SUDO_ASKPASS` to a program that
    prints the password; in T3 Code, get the password with `request_secret` and
-   `delivery: "file"`, and point `SUDO_ASKPASS` at a script that prints that file.
+   `delivery: "file"`, and point `SUDO_ASKPASS` at a script that prints that file. Inside a
+   TourikOS session `sudo` does not work: run that sync on the machine itself. If `sudo`
+   fails, sync changes nothing.
 3. Restart the coding tools.
 
 Sync then does the rest:
@@ -53,9 +55,11 @@ Sync then does the rest:
   Authentik login with every request to that Jira's host. It removes the module again when the
   instance drops `"gate"` or `"foblet"`, is renamed or removed, or Jira is turned off. Gate works
   only on a self-hosted Jira: sync refuses it on Jira Cloud.
-- When no instance uses Bitwarden any more, it removes the `jira-urls` file and the login
-  autostart entry, and stops `jira-cred-agent` and `jira-mcp-*`, so no old login stays in
-  memory.
+- When an instance moves from Bitwarden to foblet, it stops `jira-cred-agent` and `jira-mcp-*`,
+  so Bitwarden's copy of that login does not stay in memory. Instances that still use
+  Bitwarden unlock again on their next use. When none is left, sync also removes the
+  `jira-urls` file and the login autostart entry.
+- It stops before changing anything when foblet on the machine has no `foblet jira`.
 
 To switch back to Bitwarden, remove `"foblet": true` and follow steps 3 to 5 of the Bitwarden
 setup at the top of this section.

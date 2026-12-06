@@ -117,11 +117,15 @@ Two things to keep as they are:
   `<key in lower case>-gate`: a `basic` front login for the URL's host with
   the entry `<url>/auth-gate`. It runs `sudo foblet module add` on a copy in a
   folder only root can write (`sudo -A` when `SUDO_ASKPASS` is set), and
-  `sudo foblet module rm` once the module is no longer wanted. Its first line
-  marks it as sync's, and sync removes only modules with that mark. When the
-  last Bitwarden instance goes, sync stops `jira-cred-agent` and `jira-mcp-*`.
-  Sync does both only when it runs for the real home folder, never with
-  `--home` set to another folder. foblet sends a
+  `sudo foblet module rm` once the module is no longer wanted, removals first.
+  Its first line marks it as sync's: sync removes only modules with that mark,
+  and stops on an unmarked module with the name it wants. When a foblet
+  instance's URL is still in `jira-urls`, sync stops `jira-cred-agent` and
+  `jira-mcp-*`, so Bitwarden's copy of that login leaves memory. Both happen
+  before sync writes any file, so a refused `sudo` changes nothing. With a
+  foblet instance, sync first checks that `foblet module list` shows the
+  official `jira` module. It does all this only when it runs for the real
+  home folder, never with `--home` set to another folder. foblet sends a
   front login with every request to its host, so a gated foblet instance that
   shares its host with another foblet instance stops sync, and so does a gated
   foblet instance on Jira Cloud, whose API token needs the same header. A foblet instance
