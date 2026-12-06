@@ -33,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tomllib
 from datetime import datetime, timezone
@@ -52,7 +53,8 @@ ROOT = Path(__file__).resolve().parent
 # the "hooks" key of settings.json.
 # bin/ installs to ~/.local/bin; hooks and skills call those scripts by name.
 # With a Jira instance that uses Bitwarden, a login autostart entry unlocks the vault.
-# A Jira instance with "foblet": true and "gate": true gets a foblet module file.
+# A Jira instance with "foblet": true and "gate": true gets a foblet module,
+# which sync installs and removes with sudo, only when it runs for the real home.
 TOOLS = {
     "claude-code": {"instructions": ".claude/CLAUDE.md", "hooks": ".claude/settings.json",
                     "skills": ".claude/skills", "agents": ".claude/agents"},
@@ -107,7 +109,9 @@ JIRA_FOBLET = "{{jira.foblet}}"
 FOBLET_HOST = re.compile(
     r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*"
     r"(?::([1-9][0-9]{0,4}))?")
-FOBLET_MODULES = ".config/agent-config/foblet-modules"
+FOBLET_MODULES = Path("/etc/foblet/modules")
+FOBLET_MODULE_MARK = b"# Written by agent-config's sync, which adds and removes this module.\n"
+JIRA_URLS = ".config/agent-config/jira-urls"
 STATE = ".config/agent-config/state.json"
 BACKUPS = ".config/agent-config/backups"
 BLOCKED = object()
@@ -270,8 +274,8 @@ def jira_servers(config):
     return items
 
 
-def foblet_modules(config, home):
-    """Return the front login module file of each foblet instance behind the gate."""
+def foblet_modules(config):
+    """Return module name -> file contents for each foblet instance behind the gate."""
     instances = [(name, url, gate) for name, url, gate, foblet in jira_instances(config)
                  if foblet]
     hosts = [foblet_host(url) for _name, url, _gate in instances]
@@ -285,18 +289,51 @@ def foblet_modules(config, home):
                              f"and foblet would send its front login to every foblet "
                              f"instance on {host}: keep one foblet instance per gated host")
         module = f"{name.lower()}-gate"
-        target = home / FOBLET_MODULES / f"{module}.toml"
-        if target in modules:
+        if module in modules:
             raise ValueError(f"config.json mcp.jira.instances: two instance keys make the "
                              f"foblet module name {module!r}")
         if urlsplit(url).hostname.endswith(".atlassian.net"):
             raise ValueError(f"config.json mcp.jira.instances.{name}: Jira Cloud takes its "
                              "API token in the Authorization header, which a gate takes too: "
                              "remove \"gate\"")
-        modules[target] = (f"[front]\nhosts = [{json.dumps(host)}]\n"
+        modules[module] = FOBLET_MODULE_MARK + (f"[front]\nhosts = [{json.dumps(host)}]\n"
                            f"login = {json.dumps(url.rstrip('/') + '/auth-gate')}\n"
                            'type = "basic"\n').encode()
     return modules
+
+
+def foblet_module_changes(modules):
+    """Return module name -> contents to install, or None to remove a module sync wrote."""
+    installed = {}
+    if FOBLET_MODULES.is_dir():
+        for path in FOBLET_MODULES.glob("*.toml"):
+            contents = path.read_bytes()
+            if path.stem in modules or contents.startswith(FOBLET_MODULE_MARK):
+                installed[path.stem] = contents
+    changes = {name: contents for name, contents in modules.items()
+               if installed.get(name) != contents}
+    changes.update(dict.fromkeys(installed.keys() - modules.keys()))
+    if any(changes.values()) and not shutil.which("foblet"):
+        raise ValueError('a Jira instance with "foblet": true and "gate": true needs foblet, '
+                         "which is not installed")
+    return changes
+
+
+def apply_foblet_modules(changes):
+    sudo = ["sudo", "-A"] if os.environ.get("SUDO_ASKPASS") else ["sudo"]
+    for name, contents in sorted(changes.items()):
+        if contents is None:
+            command = [*sudo, "foblet", "module", "rm", name]
+        else:
+            # The file goes through a folder only root can write, so no program of
+            # this user can change it between writing and foblet reading it.
+            command = [*sudo, "sh", "-c", 'd=$(mktemp -d) && cat > "$d/$1" && '
+                       'foblet module add "$d/$1"; s=$?; rm -rf "$d"; exit $s',
+                       "sh", f"{name}.toml"]
+        if subprocess.run(command, input=contents).returncode:
+            raise ValueError(f"sudo could not {'remove' if contents is None else 'install'} "
+                             f"the foblet module {name}: run ./sync --apply in a terminal, "
+                             "or with SUDO_ASKPASS set")
 
 
 def mcp_gui_env():
@@ -863,12 +900,11 @@ def desired_files(config, home, hooks_by_tool):
             urls.append(url)
             if gate:
                 urls.append(f"{url.rstrip('/')}/auth-gate")
-        files[home / ".config/agent-config/jira-urls"] = ("\n".join(urls) + "\n").encode()
+        files[home / JIRA_URLS] = ("\n".join(urls) + "\n").encode()
         files[home / ".config/autostart/jira-vault-unlock.desktop"] = (
             "[Desktop Entry]\nType=Application\nName=Unlock Jira vault\n"
             f"Exec={home}/.local/bin/mcp-atlassian-start --unlock\n"
             "NoDisplay=true\n").encode()
-    files.update(foblet_modules(config, home))
     return files, executable
 
 
@@ -915,6 +951,9 @@ def main():
         return 0
 
     config = load_config()
+    modules = foblet_modules(config)
+    real_home = home == Path.home().resolve()
+    module_changes = foblet_module_changes(modules) if real_home else {}
     hooks_by_tool = tool_hooks(config)
     files, executable = desired_files(config, home, hooks_by_tool)
     entries = desired_entries(config, home, hooks_by_tool)
@@ -946,6 +985,12 @@ def main():
     blocked = announce(home, verbs, args.replace_existing,
                        {key: parent for key, parent in parents.items() if parent})
     blocked |= announce(home, entry_verbs, args.replace_existing, {})
+    for name, contents in sorted(module_changes.items()):
+        print(f"FOBLET MODULE {'REMOVE' if contents is None else 'INSTALL'} (sudo): {name}")
+    stop_bitwarden = real_home and verbs.get(JIRA_URLS, "").startswith(("delete", "forget"))
+    if stop_bitwarden:
+        print("STOP: jira-cred-agent and jira-mcp-* (no Jira instance uses Bitwarden, "
+              "so nothing may keep its login)")
 
     changes = {}
     for key, verb in entry_verbs.items():
@@ -980,7 +1025,7 @@ def main():
         print("No files written. Review destinations before using --replace-existing.")
         return 2
     writes = [key for key, verb in verbs.items() if verb not in ("keep", "forget")]
-    if not writes and not rewrites and new_state == state:
+    if not writes and not rewrites and new_state == state and not module_changes:
         print("No changes needed." if files or entries else
               "No populated sources; empty placeholders skipped.")
         return 0
@@ -1017,10 +1062,17 @@ def main():
             if verb == "replace+backup":
                 back_up(home, key, stamp)
             write_file(target, files[target], stamp, target in executable)
+    apply_foblet_modules(module_changes)
+    if stop_bitwarden:
+        if subprocess.run(["systemctl", "--user", "stop", "jira-cred-agent*.service",
+                           "jira-mcp-*.service"]).returncode:
+            raise ValueError("could not stop jira-cred-agent and jira-mcp-*; run ./sync "
+                             "--apply again")
     # The state file goes last: after a crash the next run finds the written
     # items equal to what it wants and records them then.
     write_file(home / STATE, (json.dumps(new_state, indent=2) + "\n").encode(), stamp)
-    print(f"Applied {len(writes) + sum(map(len, changes.values()))} change(s). "
+    print(f"Applied {len(writes) + sum(map(len, changes.values())) + len(module_changes)} "
+          "change(s). "
           "Restart sessions to load new instructions.")
     return 0
 

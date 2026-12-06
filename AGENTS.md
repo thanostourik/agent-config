@@ -113,10 +113,15 @@ Two things to keep as they are:
   `..` segment, valid `%` escapes, and a port, if any, without leading zeros. A skill whose `SKILL.md` holds
   `{{jira.foblet}}` gets the URLs of those instances there, joined like a
   skill default list, and installs only when at least one instance uses
-  foblet. With `"gate": true` too, sync writes the foblet module file
-  `~/.config/agent-config/foblet-modules/<key in lower case>-gate.toml`: a
-  `basic` front login for the URL's host with the entry `<url>/auth-gate`,
-  which the user installs with `sudo foblet module add`. foblet sends a
+  foblet. With `"gate": true` too, sync installs the foblet module
+  `<key in lower case>-gate`: a `basic` front login for the URL's host with
+  the entry `<url>/auth-gate`. It runs `sudo foblet module add` on a copy in a
+  folder only root can write (`sudo -A` when `SUDO_ASKPASS` is set), and
+  `sudo foblet module rm` once the module is no longer wanted. Its first line
+  marks it as sync's, and sync removes only modules with that mark. When the
+  last Bitwarden instance goes, sync stops `jira-cred-agent` and `jira-mcp-*`.
+  Sync does both only when it runs for the real home folder, never with
+  `--home` set to another folder. foblet sends a
   front login with every request to its host, so a gated foblet instance that
   shares its host with another foblet instance stops sync, and so does a gated
   foblet instance on Jira Cloud, whose API token needs the same header. A foblet instance
@@ -287,10 +292,12 @@ Sync makes what it owns match this repository and `config.json`, and touches
 nothing else. It owns two kinds of items:
 
 - whole files: instructions, every file of a skill, agents, the Codex and
-  Cursor hook files, `bin/` scripts, the Jira login autostart entry, foblet
-  module files
+  Cursor hook files, `bin/` scripts, the Jira login autostart entry
 - entries inside a file that belongs to a tool: the `hooks` key in
   `~/.claude/settings.json`, and each Jira server in the six MCP files
+
+Outside the home folder it owns only the foblet modules it marked, described
+under `config.defaults.json` above; `state.json` does not list them.
 
 `~/.config/agent-config/state.json` lists every item sync installed, with a
 hash of what it wrote. An item on disk is clean when it equals what sync wants

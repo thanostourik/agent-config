@@ -34,61 +34,31 @@ An instance with `"foblet": true` gets no MCP server and needs none of the comma
 Agents use it through the `foblet-jira` skill, which runs `foblet jira --url <Jira URL>`.
 foblet holds the login, so agents can use it but never read it.
 
-1. Install foblet `v0.1.0-rc.2` or newer, as its README says, and connect it to the password
-   manager. `foblet status` must show no problem.
-2. The password manager holds the Jira login as an item whose URI is the Jira URL. For Jira
-   Cloud (`*.atlassian.net`) its username is the account's email and its password an API
-   token.
-3. Add `"foblet": true` to the instance in `config.json`, for example
-   `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`. The
-   URL must be `https://<host>` or `https://<host>/<path>`.
-4. `./sync --apply`. Sync installs the `foblet-jira` skill with the URL, and removes the
-   instance's MCP server. When no instance uses Bitwarden any more, it also removes the
-   `jira-urls` file and the login autostart entry.
-5. When the instance also sets `"gate": true`, sync writes the module file
-   `~/.config/agent-config/foblet-modules/<key>-gate.toml` (the key in lower case). It tells
-   foblet to send the Authentik login with every request to that Jira's host. Agents can write
-   to that folder, and a changed file could send a login elsewhere, so the user copies it where
-   only root can write, reads that copy, and installs that copy:
+foblet `v0.1.0-rc.2` or newer must be installed and hold the logins: the Jira login under the
+Jira URL, and with `"gate": true` the Authentik login under the Jira URL plus `/auth-gate`.
+The TourikOS and desktop setups install it.
 
-   ```sh
-   copy=$(sudo mktemp -d)/<key>-gate.toml
-   sudo cp ~/.config/agent-config/foblet-modules/<key>-gate.toml "$copy"
-   sudo cat "$copy"
-   ```
+1. Add `"foblet": true` to the instance in `config.json`, for example
+   `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`.
+2. `./sync --apply`. When it installs or removes foblet's sign-in module it runs `sudo`, which
+   asks for the password in a terminal. With no terminal, set `SUDO_ASKPASS` to a program that
+   prints the password; in T3 Code, get the password with `request_secret` and
+   `delivery: "file"`, and point `SUDO_ASKPASS` at a script that prints that file.
+3. Restart the coding tools.
 
-   It must say exactly this, with the Jira URL's host in lower case and without `:443`, and the
-   Jira URL without a slash at the end:
+Sync then does the rest:
 
-   ```toml
-   [front]
-   hosts = ["<host>"]
-   login = "<Jira URL>/auth-gate"
-   type = "basic"
-   ```
+- It installs the `foblet-jira` skill with the URL and removes the instance's MCP server.
+- With `"gate": true`, it installs the foblet module `<key in lower case>-gate`, which sends the
+  Authentik login with every request to that Jira's host. It removes the module again when the
+  instance drops `"gate"` or `"foblet"`, is renamed or removed, or Jira is turned off. Gate works
+  only on a self-hosted Jira: sync refuses it on Jira Cloud.
+- When no instance uses Bitwarden any more, it removes the `jira-urls` file and the login
+  autostart entry, and stops `jira-cred-agent` and `jira-mcp-*`, so no old login stays in
+  memory.
 
-   Only then:
-
-   ```sh
-   sudo foblet module add "$copy"
-   ```
-
-   The password manager holds the Authentik login as an item whose URI is the Jira URL plus
-   `/auth-gate`, as with Bitwarden. Copy, read and add the file again whenever sync changes it. When sync deletes the file (the instance drops `"gate"` or `"foblet"`, is renamed
-   or removed, or Jira is turned off), run `sudo foblet module rm <old key>-gate`. After a
-   rename, do that before you add the new file: foblet takes one module per host. If an agent
-   used the Jira before the module was in, foblet pauses that Jira's login for up to an hour;
-   `sudo systemctl restart foblet` ends the pause. Gate works
-   only on a self-hosted Jira: sync refuses it on Jira Cloud.
-6. If the instance used Bitwarden before, its login is still cached where agents can read it.
-   Clear it with `systemctl --user stop jira-cred-agent 'jira-mcp-*.service'`. The instances
-   that still use Bitwarden start them again on their next use, after
-   `~/.local/bin/mcp-atlassian-start --unlock`.
-7. Restart the coding tools.
-
-To switch back to Bitwarden, remove `"foblet": true`, follow steps 3 to 5 of the Bitwarden
-setup at the top of this section, and remove the module with
-`sudo foblet module rm <key>-gate` if it had one.
+To switch back to Bitwarden, remove `"foblet": true` and follow steps 3 to 5 of the Bitwarden
+setup at the top of this section.
 
 ## Peer review
 

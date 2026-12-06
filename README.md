@@ -85,9 +85,9 @@ Agents need your Jira login. You choose for each Jira site where it comes from:
 | What the machine needs | the Bitwarden CLI (`bw`), and your master password once | [foblet](https://github.com/thanostourik/foblet), installed and connected to your password manager |
 
 A site without `"foblet": true` keeps working as before and never needs foblet. To switch a
-site, follow [SETUP.md](SETUP.md#with-foblet): it adds `"foblet": true` to the site, runs
-`./sync --apply`, installs the sign-in module for a site behind Authentik, and clears the
-Bitwarden login that is still cached. It also says how to switch back.
+site, add `"foblet": true` to it and run `./sync --apply`. Sync does the rest, including the
+Authentik sign-in for a site behind it; [SETUP.md](SETUP.md#with-foblet) has the details and how
+to switch back.
 
 ## More
 
