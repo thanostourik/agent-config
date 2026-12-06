@@ -461,13 +461,30 @@ def free_port():
         sock.close()
 
 
-def tcp_ready(port):
+def tcp_ready(port, host="127.0.0.1"):
     try:
-        conn = socket.create_connection(("127.0.0.1", port), timeout=0.5)
+        conn = socket.create_connection((host, port), timeout=0.5)
         conn.close()
         return True
     except OSError:
         return False
+
+
+def machine_host(port):
+    if tcp_ready(port):
+        return "127.0.0.1"
+    # The daemon runs outside any sandbox this thread is in. A TourikOS session
+    # has its own 127.0.0.1, and its /etc/hosts names the machine's.
+    # Only that file is asked, never DNS, which could name any machine.
+    try:
+        lines = Path("/etc/hosts").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split("#")[0].split()
+        if "host.docker.internal" in fields[1:] and tcp_ready(port, fields[0]):
+            return fields[0]
+    return None
 
 
 def read_daemon_state(state_path, files_dir):
@@ -483,7 +500,8 @@ def read_daemon_state(state_path, files_dir):
             or not isinstance(data.get("port"), int)
             or not isinstance(data.get("path"), str)):
         return None
-    if not tcp_ready(data["port"]):
+    data["host"] = machine_host(data["port"])
+    if data["host"] is None:
         return None
     return data
 
@@ -660,7 +678,7 @@ def extract_sse_payloads(body):
 
 def bridge_stdio(home, runtime, url, gate):
     state = ensure_daemon(home, runtime, url, gate)
-    conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
+    conn = http.client.HTTPConnection(state["host"], state["port"], timeout=120)
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
@@ -670,7 +688,11 @@ def bridge_stdio(home, runtime, url, gate):
         nonlocal state, conn
         for attempt in range(2):
             try:
-                conn.request("POST", state["path"], body=payload, headers=headers)
+                # The daemon refuses a Host other than its own address, and the
+                # connection may go to it under another name.
+                host = f"127.0.0.1:{state['port']}"
+                conn.request("POST", state["path"], body=payload,
+                             headers={**headers, "Host": host})
                 resp = conn.getresponse()
                 return resp.status, resp.getheader("Content-Type") or "", resp.read()
             except (http.client.HTTPException, OSError):
@@ -678,7 +700,7 @@ def bridge_stdio(home, runtime, url, gate):
                 if attempt == 1:
                     raise
                 state = ensure_daemon(home, runtime, url, gate)
-                conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=120)
+                conn = http.client.HTTPConnection(state["host"], state["port"], timeout=120)
 
     try:
         for raw_line in sys.stdin.buffer:

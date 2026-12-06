@@ -59,14 +59,20 @@ Two things to keep as they are:
   for staging Jira attachments.
   The daemon listens on `127.0.0.1` at a random secret path stored in a `0600`
   state file in `XDG_RUNTIME_DIR`, so thread starts connect in milliseconds
-  instead of booting Python and FastMCP on every thread. Pass `--gate` when
+  instead of booting Python and FastMCP on every thread. systemd runs the
+  daemon outside any sandbox a thread is in. A TourikOS session has its own
+  `127.0.0.1`: there the script reaches the daemon at the address that the
+  session's `/etc/hosts` gives for `host.docker.internal`. Pass `--gate` when
   Authentik sits in front of that Jira and deletes the Authorization header.
   The flag starts `jira-gate-proxy`, which sends the Authentik username and app
   password in that header, logs in to Jira lazily on the first request with the
   real Bitwarden login, and keeps the session cookie. `mcp-atlassian` talks
   only to the proxy using a random per-session token, so `mcp-atlassian` never
   sees the real Jira or Authentik passwords, and `mcp-atlassian-start` rewrites
-  proxy localhost links back into Jira links. The Authentik username and app
+  proxy localhost links back into Jira links. Jira builds attachment addresses
+  from its own address, and `mcp-atlassian` downloads only from the address it
+  was given, so the proxy points those addresses in Jira's replies at itself.
+  The Authentik username and app
   password are a second Bitwarden login whose URI is the Jira URL plus
   `/auth-gate`. Sync adds `--gate` when the instance sets `"gate": true`.
   `jira-cred-agent` (systemd user unit `jira-cred-agent`, `0600` Unix socket in
