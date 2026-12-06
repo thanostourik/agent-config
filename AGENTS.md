@@ -109,7 +109,8 @@ Two things to keep as they are:
   `foblet-jira` skill: foblet, a separate service that runs as its own Linux
   user, holds the login, and agents call `foblet jira --url <url>`. Its URL
   must be `https://host` or `https://host/path`, with a host name, no login,
-  query, fragment, or space, and a port, if any, without leading zeros. A skill whose `SKILL.md` holds
+  query, fragment, space or non-ASCII character, valid `%` escapes, and a port,
+  if any, without leading zeros. A skill whose `SKILL.md` holds
   `{{jira.foblet}}` gets the URLs of those instances there, joined like a
   skill default list, and installs only when at least one instance uses
   foblet. With `"gate": true` too, sync writes the foblet module file
@@ -117,7 +118,8 @@ Two things to keep as they are:
   `basic` front login for the URL's host with the entry `<url>/auth-gate`,
   which the user installs with `sudo foblet module add`. foblet sends a
   front login with every request to its host, so a gated foblet instance that
-  shares its host with another foblet instance stops sync. A foblet instance
+  shares its host with another foblet instance stops sync, and so does a gated
+  foblet instance on Jira Cloud, whose API token needs the same header. A foblet instance
   needs no Bitwarden, so it adds nothing to `jira-urls` or the autostart
   entry. A missing `foblet` and `"foblet": false` keep Bitwarden.
   One Bitwarden instance is installed as MCP
