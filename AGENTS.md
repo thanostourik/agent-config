@@ -108,13 +108,15 @@ Two things to keep as they are:
   `"foblet": true` on an instance replaces its MCP server with the
   `foblet-jira` skill: foblet, a separate service that runs as its own Linux
   user, holds the login, and agents call `foblet jira --url <url>`. Its URL
-  must start with `https://`. A skill whose `SKILL.md` holds
+  must be `https://host` or `https://host/path`, with no login, query, or
+  fragment. A skill whose `SKILL.md` holds
   `{{jira.foblet}}` gets the URLs of those instances there, joined like a
   skill default list, and installs only when at least one instance uses
   foblet. With `"gate": true` too, sync writes the foblet module file
   `~/.config/agent-config/foblet-modules/<key in lower case>-gate.toml`: a
   `basic` front login for the URL's host with the entry `<url>/auth-gate`,
-  which the user installs with `sudo foblet module add`. A foblet instance
+  which the user installs with `sudo foblet module add`. foblet takes one
+  front login per host, so two such instances on one host stop sync. A foblet instance
   needs no Bitwarden, so it adds nothing to `jira-urls` or the autostart
   entry. A missing `foblet` and `"foblet": false` keep Bitwarden.
   One Bitwarden instance is installed as MCP

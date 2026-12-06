@@ -1,6 +1,6 @@
 ---
 name: foblet-jira
-description: Use for any work in the Jira at {{jira.foblet}}: searching and reading issues, creating or changing them, comments, transitions, assignees, links, and attachments. It works through `foblet jira`, not a Jira MCP server.
+description: Use for any work in the Jira at {{jira.foblet}}, such as searching and reading issues, creating or changing them, comments, transitions, assignees, links, and attachments. It works through `foblet jira`, not a Jira MCP server.
 ---
 
 # Jira through foblet

@@ -41,7 +41,7 @@ foblet holds the login, so agents can use it but never read it.
    token.
 3. Add `"foblet": true` to the instance in `config.json`, for example
    `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`. The
-   URL must start with `https://`.
+   URL must be `https://<host>` or `https://<host>/<path>`.
 4. `./sync --apply`. Sync installs the `foblet-jira` skill with the URL, and removes the
    instance's MCP server. When no instance uses Bitwarden any more, it also removes the
    `jira-urls` file and the login autostart entry.
@@ -58,10 +58,15 @@ foblet holds the login, so agents can use it but never read it.
    `/auth-gate`, as with Bitwarden. Run the command again whenever sync changes the file. When
    the instance drops `"gate"` or `"foblet"`, sync deletes the file; then run
    `sudo foblet module rm <key>-gate`.
-6. Restart the coding tools.
+6. If the instance used Bitwarden before, its login is still cached where agents can read it.
+   Clear it with `systemctl --user stop jira-cred-agent 'jira-mcp-*.service'`. The instances
+   that still use Bitwarden start them again on their next use, after
+   `~/.local/bin/mcp-atlassian-start --unlock`.
+7. Restart the coding tools.
 
-To switch back to Bitwarden, remove `"foblet": true`, follow the steps above from step 3, and
-remove the module with `sudo foblet module rm <key>-gate` if it had one.
+To switch back to Bitwarden, remove `"foblet": true`, follow steps 3 to 5 of the Bitwarden
+setup at the top of this section, and remove the module with
+`sudo foblet module rm <key>-gate` if it had one.
 
 ## Peer review
 

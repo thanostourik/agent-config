@@ -236,13 +236,22 @@ def jira_instances(config):
         if not isinstance(foblet, bool):
             raise ValueError(
                 f"config.json mcp.jira.instances.{name}.foblet must be true or false")
-        address = urlsplit(url.strip())
-        if foblet and (address.scheme != "https" or not address.hostname):
+        if foblet and not valid_foblet_url(url.strip()):
             raise ValueError(
                 f"config.json mcp.jira.instances.{name}.url must look like https://host "
-                "to use foblet")
+                "or https://host/path to use foblet")
         items.append((name, url.strip(), gate, foblet))
     return items
+
+
+def valid_foblet_url(url):
+    address = urlsplit(url)
+    try:
+        address.port
+    except ValueError:
+        return False
+    return (address.scheme == "https" and bool(address.hostname) and "@" not in address.netloc
+            and not address.query and not address.fragment and "?" not in url and "#" not in url)
 
 
 def jira_servers(config):
@@ -257,6 +266,7 @@ def jira_servers(config):
 def foblet_modules(config, home):
     """Return the front login module file of each foblet instance behind the gate."""
     modules = {}
+    hosts = set()
     for name, url, gate, foblet in jira_instances(config):
         if not (foblet and gate):
             continue
@@ -265,9 +275,12 @@ def foblet_modules(config, home):
         if target in modules:
             raise ValueError(f"config.json mcp.jira.instances: two instance keys make the "
                              f"foblet module name {module!r}")
-        address = urlsplit(url)
-        host = address.hostname if address.port in (None, 443) else (
-            f"{address.hostname}:{address.port}")
+        host = urlsplit(url).netloc.lower().removesuffix(":443")
+        if host in hosts:
+            raise ValueError(f"config.json mcp.jira.instances: two foblet instances with "
+                             f"\"gate\": true are on {host}, and foblet takes one front "
+                             "login per host")
+        hosts.add(host)
         modules[target] = (f"[front]\nhosts = [{json.dumps(host)}]\n"
                            f"login = {json.dumps(url.rstrip('/') + '/auth-gate')}\n"
                            'type = "basic"\n').encode()
