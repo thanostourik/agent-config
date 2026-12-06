@@ -317,6 +317,8 @@ def foblet_module_changes(modules):
     installed = {}
     if FOBLET_MODULES.is_dir():
         for path in FOBLET_MODULES.glob("*.toml"):
+            if not path.is_file():
+                continue
             contents = path.read_bytes()
             if contents.startswith(FOBLET_MODULE_MARK):
                 installed[path.stem] = contents
@@ -332,13 +334,16 @@ def foblet_module_changes(modules):
 def bitwarden_logins_to_drop(home, config):
     """Whether a Jira login that moved to foblet may still sit in Bitwarden's cache."""
     path = home / JIRA_URLS
-    cached = set(path.read_text().split()) if path.is_file() else set()
-    return any({url, f"{url.rstrip('/')}/auth-gate"} & cached
+    cached = {url.rstrip("/") for url in path.read_text().split()} if path.is_file() else set()
+    return any({url.rstrip("/"), f"{url.rstrip('/')}/auth-gate"} & cached
                for _name, url, _gate, foblet in jira_instances(config) if foblet)
 
 
 def removals_first(changes):
-    return sorted(changes.items(), key=lambda item: (item[1] is not None, item[0]))
+    # A changed module is removed too: foblet refuses an add while any module holds its host.
+    steps = [(name, None) for name in sorted(changes)
+             if changes[name] is None or (FOBLET_MODULES / f"{name}.toml").is_file()]
+    return steps + [(name, contents) for name, contents in sorted(changes.items()) if contents]
 
 
 def apply_foblet_modules(changes):
@@ -348,10 +353,12 @@ def apply_foblet_modules(changes):
             command = [*sudo, "foblet", "module", "rm", name]
         else:
             # The file goes through a folder only root can write, so no program of
-            # this user can change it between writing and foblet reading it.
-            command = [*sudo, "sh", "-c", 'd=$(mktemp -d) && cat > "$d/$1" && '
-                       'foblet module add "$d/$1"; s=$?; rm -rf "$d"; exit $s',
-                       "sh", f"{name}.toml"]
+            # this user can change it between writing and foblet reading it. foblet
+            # writes the module before it reloads, so a failed add is removed again,
+            # or the next run would find the file in place and skip it.
+            command = [*sudo, "sh", "-c", 'd=$(mktemp -d) && cat > "$d/$1.toml" && '
+                       'foblet module add "$d/$1.toml" || { s=$?; foblet module rm "$1" '
+                       '2>/dev/null; }; rm -rf "$d"; exit ${s:-0}', "sh", name]
         if subprocess.run(command, input=contents).returncode:
             raise ValueError(f"sudo could not {'remove' if contents is None else 'install'} "
                              f"the foblet module {name}, and nothing else was changed: run "
@@ -1062,12 +1069,12 @@ def main():
         return 0
 
     # These come before any file, so a refused sudo leaves the MCP server in place.
+    apply_foblet_modules(module_changes)
     if stop_bitwarden and subprocess.run(["systemctl", "--user", "stop",
                                           "jira-cred-agent*.service",
                                           "jira-mcp-*.service"]).returncode:
-        raise ValueError("could not stop jira-cred-agent and jira-mcp-*, and nothing else "
-                         "was changed; run ./sync --apply again")
-    apply_foblet_modules(module_changes)
+        raise ValueError("could not stop jira-cred-agent and jira-mcp-*, and no file was "
+                         "changed; run ./sync --apply again")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     for relative, contents in rewrites.items():
         path, raw, _data = shared[relative]
