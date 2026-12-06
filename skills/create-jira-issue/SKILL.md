@@ -84,7 +84,7 @@ the scope strictly to what was asked.
   italic line `_Filed by <harness> <model>_` (`model unknown` if unavailable; no
   separator or extra text). Match the Jira tool's documented format — Markdown
   (`###`, fenced code blocks) for `mcp-atlassian`, or wiki markup (`h3.`, `#`,
-  `{code}`) when sending wiki markup directly; never mix them. Keep JSON and
+  `{code}`) for `foblet jira` and when sending wiki markup directly; never mix them. Keep JSON and
   request/response bodies in code blocks, use `<orgId>` instead of `{orgId}`
   outside code blocks, and send real newlines.
 

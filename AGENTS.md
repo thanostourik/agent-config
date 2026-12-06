@@ -81,7 +81,7 @@ Two things to keep as they are:
   call, only those URLs are read, and Bitwarden is never left unlocked or
   running. `systemctl --user stop jira-cred-agent` clears the cached
   credentials from RAM and removes the socket; stopping `jira-mcp-<hash>` stops
-  the persistent MCP daemon. When a Jira instance is configured, sync also
+  the persistent MCP daemon. When a Jira instance that uses Bitwarden is configured, sync also
   writes `~/.config/agent-config/jira-urls` and the login autostart entry
   `~/.config/autostart/jira-vault-unlock.desktop`, which runs
   `mcp-atlassian-start --unlock` to pre-cache the logins and warm up the
@@ -105,7 +105,19 @@ Two things to keep as they are:
   `mcp.jira.instances` holds Jira URLs. It is empty in `config.defaults.json`;
   add instances only in `config.json`. `"gate": true` on an instance adds
   `--gate`. A missing `gate` and `"gate": false` keep the direct connection.
-  One instance is installed as MCP
+  `"foblet": true` on an instance replaces its MCP server with the
+  `foblet-jira` skill: foblet, a separate service that runs as its own Linux
+  user, holds the login, and agents call `foblet jira --url <url>`. Its URL
+  must start with `https://`. A skill whose `SKILL.md` holds
+  `{{jira.foblet}}` gets the URLs of those instances there, joined like a
+  skill default list, and installs only when at least one instance uses
+  foblet. With `"gate": true` too, sync writes the foblet module file
+  `~/.config/agent-config/foblet-modules/<key in lower case>-gate.toml`: a
+  `basic` front login for the URL's host with the entry `<url>/auth-gate`,
+  which the user installs with `sudo foblet module add`. A foblet instance
+  needs no Bitwarden, so it adds nothing to `jira-urls` or the autostart
+  entry. A missing `foblet` and `"foblet": false` keep Bitwarden.
+  One Bitwarden instance is installed as MCP
   server `jira`; two or more use the instance keys. An instance key starts
   with a letter and uses only letters, digits, `_`, and `-`. Sync merges those
   servers into each tool's MCP config and never writes credentials.
@@ -270,7 +282,8 @@ Sync makes what it owns match this repository and `config.json`, and touches
 nothing else. It owns two kinds of items:
 
 - whole files: instructions, every file of a skill, agents, the Codex and
-  Cursor hook files, `bin/` scripts, the Jira login autostart entry
+  Cursor hook files, `bin/` scripts, the Jira login autostart entry, foblet
+  module files
 - entries inside a file that belongs to a tool: the `hooks` key in
   `~/.claude/settings.json`, and each Jira server in the six MCP files
 

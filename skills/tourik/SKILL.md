@@ -21,7 +21,8 @@ you again, so ending the turn early stops the work.
 ## Steps
 
 1. **Intent.** Find what the change must do:
-   - When the user gives a Jira ticket, read it through the Jira MCP.
+   - When the user gives a Jira ticket, read it through the Jira MCP, or with
+     the `foblet-jira` skill when that skill names the ticket's Jira.
    - Otherwise take it from the user's request, or from the plan this branch
      added in `.plans/`.
 

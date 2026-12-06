@@ -28,6 +28,41 @@ Needs a Linux desktop session with systemd and these commands installed: `bw`
    When Authentik no longer sits in front of Jira, set `"gate": false` and run
    `./sync --apply` again.
 
+### With foblet
+
+An instance with `"foblet": true` gets no MCP server and needs none of the commands above.
+Agents use it through the `foblet-jira` skill, which runs `foblet jira --url <Jira URL>`.
+foblet holds the login, so agents can use it but never read it.
+
+1. Install foblet `v0.1.0-rc.2` or newer, as its README says, and connect it to the password
+   manager. `foblet status` must show no problem.
+2. The password manager holds the Jira login as an item whose URI is the Jira URL. For Jira
+   Cloud (`*.atlassian.net`) its username is the account's email and its password an API
+   token.
+3. Add `"foblet": true` to the instance in `config.json`, for example
+   `{"mcp": {"jira": {"instances": {"<key>": {"url": "<Jira URL>", "foblet": true}}}}}`. The
+   URL must start with `https://`.
+4. `./sync --apply`. Sync installs the `foblet-jira` skill with the URL, and removes the
+   instance's MCP server. When no instance uses Bitwarden any more, it also removes the
+   `jira-urls` file and the login autostart entry.
+5. When the instance also sets `"gate": true`, sync writes the module file
+   `~/.config/agent-config/foblet-modules/<key>-gate.toml` (the key in lower case). It tells
+   foblet to send the Authentik login with every request to that Jira's host. The user installs
+   it:
+
+   ```sh
+   sudo foblet module add ~/.config/agent-config/foblet-modules/<key>-gate.toml
+   ```
+
+   The password manager holds the Authentik login as an item whose URI is the Jira URL plus
+   `/auth-gate`, as with Bitwarden. Run the command again whenever sync changes the file. When
+   the instance drops `"gate"` or `"foblet"`, sync deletes the file; then run
+   `sudo foblet module rm <key>-gate`.
+6. Restart the coding tools.
+
+To switch back to Bitwarden, remove `"foblet": true`, follow the steps above from step 3, and
+remove the module with `sudo foblet module rm <key>-gate` if it had one.
+
 ## Peer review
 
 `peer-review`'s `claude` reviewer runs in Claude Code's sandbox. On Linux that

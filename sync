@@ -23,7 +23,8 @@ skills.<name>.defaults overrides marked defaults in that skill's Markdown.
 allow.restricted lists the GitHub owners and owner/repo names where restricted
 actions are allowed; it replaces {{allow.restricted}} in skills and instructions.
 Jira MCP URLs live only in config.json; sync owns only its server entries in
-each tool's MCP config, and does not put secrets in those files.
+each tool's MCP config, and does not put secrets in those files. A Jira
+instance with "foblet": true gets the foblet-jira skill instead of a server.
 """
 
 import argparse
@@ -36,6 +37,7 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
@@ -49,7 +51,8 @@ ROOT = Path(__file__).resolve().parent
 # Enabled hooks are merged per tool into one file, or for Claude Code into
 # the "hooks" key of settings.json.
 # bin/ installs to ~/.local/bin; hooks and skills call those scripts by name.
-# With a Jira instance configured, a login autostart entry unlocks the vault.
+# With a Jira instance that uses Bitwarden, a login autostart entry unlocks the vault.
+# A Jira instance with "foblet": true and "gate": true gets a foblet module file.
 TOOLS = {
     "claude-code": {"instructions": ".claude/CLAUDE.md", "hooks": ".claude/settings.json",
                     "skills": ".claude/skills", "agents": ".claude/agents"},
@@ -100,6 +103,8 @@ INSTANCE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 SKILL_DEFAULT = re.compile(r"\{\{defaults\.([a-z][a-z0-9_]*)\}\}")
 ALLOW_RESTRICTED = "{{allow.restricted}}"
 ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
+JIRA_FOBLET = "{{jira.foblet}}"
+FOBLET_MODULES = ".config/agent-config/foblet-modules"
 STATE = ".config/agent-config/state.json"
 BACKUPS = ".config/agent-config/backups"
 BLOCKED = object()
@@ -192,8 +197,8 @@ def is_enabled(config, section, name):
     return entry["enabled"]
 
 
-def jira_servers(config):
-    """Return (mcp name, url, gate) triples. One instance is installed as server jira."""
+def jira_instances(config):
+    """Return (instance key, url, gate, foblet) tuples."""
     if not is_enabled(config, "mcp", "jira"):
         return []
     mcp = config.get("mcp")
@@ -227,10 +232,46 @@ def jira_servers(config):
         if not isinstance(gate, bool):
             raise ValueError(
                 f"config.json mcp.jira.instances.{name}.gate must be true or false")
-        items.append((name, url.strip(), gate))
+        foblet = entry.get("foblet", False)
+        if not isinstance(foblet, bool):
+            raise ValueError(
+                f"config.json mcp.jira.instances.{name}.foblet must be true or false")
+        address = urlsplit(url.strip())
+        if foblet and (address.scheme != "https" or not address.hostname):
+            raise ValueError(
+                f"config.json mcp.jira.instances.{name}.url must look like https://host "
+                "to use foblet")
+        items.append((name, url.strip(), gate, foblet))
+    return items
+
+
+def jira_servers(config):
+    """Return (mcp name, url, gate) triples. One instance is installed as server jira."""
+    items = [(name, url, gate) for name, url, gate, foblet in jira_instances(config)
+             if not foblet]
     if len(items) == 1:
         return [("jira", items[0][1], items[0][2])]
     return items
+
+
+def foblet_modules(config, home):
+    """Return the front login module file of each foblet instance behind the gate."""
+    modules = {}
+    for name, url, gate, foblet in jira_instances(config):
+        if not (foblet and gate):
+            continue
+        module = f"{name.lower()}-gate"
+        target = home / FOBLET_MODULES / f"{module}.toml"
+        if target in modules:
+            raise ValueError(f"config.json mcp.jira.instances: two instance keys make the "
+                             f"foblet module name {module!r}")
+        address = urlsplit(url)
+        host = address.hostname if address.port in (None, 443) else (
+            f"{address.hostname}:{address.port}")
+        modules[target] = (f"[front]\nhosts = [{json.dumps(host)}]\n"
+                           f"login = {json.dumps(url.rstrip('/') + '/auth-gate')}\n"
+                           'type = "basic"\n').encode()
+    return modules
 
 
 def mcp_gui_env():
@@ -559,6 +600,13 @@ def render_allow(contents, config, source):
     return contents.replace(ALLOW_RESTRICTED, render_skill_default(restricted))
 
 
+def render_jira_foblet(contents, config, source):
+    if re.search(r"\{\{\s*jira\b", contents.replace(JIRA_FOBLET, "")):
+        raise ValueError(f"{source}: malformed jira marker; use {JIRA_FOBLET}")
+    urls = [url for _name, url, _gate, foblet in jira_instances(config) if foblet]
+    return contents.replace(JIRA_FOBLET, render_skill_default(urls))
+
+
 def render_skill_markdown(skill, config):
     markdown = {file: file.read_bytes().decode("utf-8") for file in sorted(skill.rglob("*"))
                 if file.is_file() and file.suffix.lower() == ".md"}
@@ -578,9 +626,9 @@ def render_skill_markdown(skill, config):
     if missing:
         raise ValueError(f"configuration skills.{skill.name}.defaults is missing "
                          f"values: {', '.join(sorted(missing))}")
-    return {file: render_allow(
+    return {file: render_jira_foblet(render_allow(
                 SKILL_DEFAULT.sub(lambda match: render_skill_default(values[match[1]]),
-                                  contents), config, file).encode("utf-8")
+                                  contents), config, file), config, file).encode("utf-8")
             for file, contents in markdown.items()}
 
 
@@ -749,6 +797,9 @@ def desired_files(config, home, hooks_by_tool):
         harnesses = skill_harnesses(entry)
         if not is_enabled(config, "skills", skill.name):
             continue
+        if (JIRA_FOBLET in entry.read_text()
+                and not any(foblet for *_rest, foblet in jira_instances(config))):
+            continue
         for harness in harnesses:
             destination = home / SKILL_DESTINATIONS[harness] / skill.name
             for file in sorted(skill.rglob("*")):
@@ -792,6 +843,7 @@ def desired_files(config, home, hooks_by_tool):
             "[Desktop Entry]\nType=Application\nName=Unlock Jira vault\n"
             f"Exec={home}/.local/bin/mcp-atlassian-start --unlock\n"
             "NoDisplay=true\n").encode()
+    files.update(foblet_modules(config, home))
     return files, executable
 
 
