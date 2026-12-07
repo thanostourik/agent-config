@@ -50,7 +50,8 @@ ROOT = Path(__file__).resolve().parent
 #   hooks/shared/<name>.json -> one hook in the neutral shape below, for every
 #                               tool with hooks unless "harness" says otherwise
 # Enabled hooks are merged per tool into one file, or for Claude Code into
-# the "hooks" key of settings.json.
+# the "hooks" key of settings.json. OpenCode runs hooks only from plugins, so
+# it gets opencode-hooks.js with the merged hooks filled in.
 # bin/ installs to ~/.local/bin; hooks and skills call those scripts by name.
 # With a Jira instance that uses Bitwarden, a login autostart entry unlocks the vault.
 # A Jira instance with "foblet": true and "gate": true gets a foblet module,
@@ -63,6 +64,7 @@ TOOLS = {
     "grok": {"instructions": ".grok/AGENTS.md", "hooks": ".grok/hooks/agent-config.json",
              "skills": ".grok/skills", "agents": ".grok/agents"},
     "opencode": {"instructions": ".config/opencode/AGENTS.md",
+                 "hooks": ".config/opencode/plugin/agent-config-hooks.js",
                  "skills": ".config/opencode/skill", "agents": ".config/opencode/agent"},
     "cursor": {"instructions": ".cursor/rules/agent-config.mdc", "hooks": ".cursor/hooks.json",
                "skills": ".cursor/skills", "agents": ".cursor/agents"},
@@ -82,6 +84,7 @@ HOOK_EVENTS = {
         "claude-code": ("PostToolUse", "Write|Edit|MultiEdit"),
         "codex": ("PostToolUse", None),
         "grok": ("PostToolUse", "Write|Edit|MultiEdit"),
+        "opencode": ("tool.execute.after", "edit|write"),
         "cursor": ("afterFileEdit", None),
         "gemini": ("PostToolUse", "edit_file|write_file"),
     },
@@ -89,6 +92,7 @@ HOOK_EVENTS = {
         "claude-code": ("PreToolUse", "Bash"),
         "codex": ("PreToolUse", "Bash"),
         "grok": ("PreToolUse", "Bash"),
+        "opencode": ("tool.execute.before", "bash"),
         "cursor": ("beforeShellExecution", None),
         "gemini": ("PreToolUse", "run_command"),
     },
@@ -96,6 +100,7 @@ HOOK_EVENTS = {
         "claude-code": ("PreToolUse", "Read|Grep|Glob"),
         "codex": ("PreToolUse", "Read|Grep|Glob"),
         "grok": ("PreToolUse", "Read|Grep|Glob"),
+        "opencode": ("tool.execute.before", "read|grep|glob"),
         "cursor": ("beforeReadFile", None),
         "gemini": ("PreToolUse", "read_file|grep_search|find_by_name"),
     },
@@ -797,6 +802,8 @@ def native_hook(path, data, tool):
         item["timeout"] = timeout
     if tool == "cursor":
         return {name: [item]}
+    if tool == "opencode":
+        return {name: [{"matcher": matcher, **item}]}
     item = {"type": "command", **item}
     group = {"hooks": [item]}
     if matcher:
@@ -828,6 +835,9 @@ def tool_hooks(config):
                 continue
             if "hooks" not in TOOLS[tool]:
                 raise ValueError(f"{path}: {tool} does not support hooks")
+            if tool == "opencode":
+                raise ValueError(f"{path}: OpenCode hooks are plugin code; "
+                                 "write the hook in hooks/shared/ instead")
             for event, items in data.items():
                 if not isinstance(items, list):
                     raise ValueError(f"{path}: {event} must be a list of hook items")
@@ -910,6 +920,11 @@ def desired_files(config, home, hooks_by_tool):
 
     for tool, hooks in hooks_by_tool.items():
         if tool == "claude-code":
+            continue
+        if tool == "opencode":
+            plugin = (ROOT / "opencode-hooks.js").read_text()
+            files[home / TOOLS[tool]["hooks"]] = plugin.replace(
+                "__HOOKS__", json.dumps(hooks, indent=2)).encode()
             continue
         if tool == "cursor":
             wrapper = {"version": 1, "hooks": hooks}
