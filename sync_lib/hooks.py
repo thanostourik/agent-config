@@ -108,12 +108,6 @@ def tool_hooks(config):
             sources.setdefault((tool, path.stem), []).append((path, data))
     names = {name for _, name in sources}
     unknown = set(config.get("hooks") or {}) - names
-    legacy = unknown & {tool for tool in TOOLS if "hooks" in TOOLS[tool]}
-    if legacy:
-        raise ValueError(
-            f"config.json hooks still switches whole tools: {', '.join(sorted(legacy))}. "
-            "Hooks are now switched by name. Replace each tool key with the hook names "
-            "you want off, or keep a hook away from one tool with its \"harness\" field.")
     if unknown:
         # A stale entry must not block the run: its hook may just have been
         # removed from the repository and its installed copies need cleanup.
