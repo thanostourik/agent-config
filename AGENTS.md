@@ -151,7 +151,8 @@ Two things to keep as they are:
 - `sync`: the install script. Plain Python with no extra packages. Its code
   lives in `sync_lib/`, one module per area: `common` (paths and shared
   helpers), `config`, `skills`, `hooks`, `jira` (Jira and foblet), `mcp` (MCP
-  and TOML editing), `state` (ownership and writes), and `desired` (what to
+  servers and TOML editing), `entries` (sync's entries inside tool-owned
+  files), `state` (ownership and file writes), and `desired` (what to
   install). `sync` itself holds only the command line and the run.
 - `tests/test_sync.py`: tests for the install script.
 
@@ -267,9 +268,8 @@ and item shape. Today that table
 holds `after-edit`, `before-command`, and `before-read`. Add a row when a hook needs another event. `timeout`
 is seconds. Keys other than these four stop sync. A name under `hooks` in
 `config.json` that matches no hook file only prints a warning, so a removed
-hook is still cleaned up. The old per-tool keys (`claude-code`, `codex`,
-`cursor`) stop sync until you replace them: name the hooks you want off, and
-to keep one hook away from one tool, list the other tools in its `harness`.
+hook is still cleaned up. To keep one hook away from one tool, list the other
+tools in its `harness`.
 
 Sync merges the enabled hooks of each tool, sorted by name, into one object of
 event name to hook items. Codex and Grok get it as `{"hooks": ...}` in their

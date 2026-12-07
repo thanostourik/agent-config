@@ -1,7 +1,7 @@
 import json
 
 from .common import JIRA_URLS, ROOT, SKILL_DESTINATIONS, TOOLS, is_enabled
-from .jira import jira_instances, jira_servers
+from .jira import foblet_urls, jira_servers
 from .mcp import (MCP_JSON, MCP_TOML, mcp_gui_env, opencode_server, stdio_server,
                   toml_server)
 from .skills import JIRA_FOBLET, render_allow, render_skill_markdown, skill_harnesses
@@ -43,7 +43,7 @@ def desired_files(config, home, hooks_by_tool):
         if not is_enabled(config, "skills", skill.name):
             continue
         if (JIRA_FOBLET in entry.read_text()
-                and not any(foblet for *_rest, foblet in jira_instances(config))):
+                and not foblet_urls(config)):
             continue
         for harness in harnesses:
             destination = home / SKILL_DESTINATIONS[harness] / skill.name

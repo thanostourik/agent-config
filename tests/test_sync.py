@@ -203,12 +203,6 @@ class SyncTest(unittest.TestCase):
         self.run_sync("--apply", expected=2)
         self.assertFalse(self.home.exists())
 
-    def test_legacy_per_tool_hook_switch_stops_sync(self):
-        self.write_hook("shared", "render", {"event": "after-edit", "command": "x"})
-        self.write_config({"hooks": {"cursor": {"enabled": False}}})
-        self.run_sync("--apply", expected=2)
-        self.assertFalse(self.home.exists())
-
     def test_stale_config_hook_name_warns_and_removed_hook_is_cleaned_up(self):
         self.write_hook("shared", "render", {"event": "after-edit", "command": "x"})
         self.run_sync("--apply")

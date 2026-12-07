@@ -35,16 +35,16 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sync_lib.common import BACKUPS, MISSING, STATE, canonical, digest
+from sync_lib.common import BACKUPS, STATE
 from sync_lib.config import load_config
 from sync_lib.desired import desired_entries, desired_files
 from sync_lib.hooks import tool_hooks
 from sync_lib.jira import (apply_foblet_modules, bitwarden_logins_to_drop, check_foblet_jira,
-                           foblet_module_changes, foblet_modules, jira_instances,
+                           foblet_module_changes, foblet_modules, foblet_urls,
                            removals_first)
-from sync_lib.mcp import edit_json, edit_toml, entry_value, read_shared
-from sync_lib.state import (announce, back_up, blocking_parent, decide, file_hash, load_state,
-                            prune, write_file)
+from sync_lib.entries import plan_entries, render_entries, write_entries
+from sync_lib.state import (announce, apply_files, blocking_parent, load_state, plan_files,
+                            write_file)
 
 
 def main():
@@ -73,7 +73,7 @@ def main():
     config = load_config()
     modules = foblet_modules(config)
     real_home = home == Path.home().resolve()
-    if real_home and any(foblet for *_rest, foblet in jira_instances(config)):
+    if real_home and foblet_urls(config):
         check_foblet_jira()
     module_changes = foblet_module_changes(modules) if real_home else {}
     stop_bitwarden = real_home and bitwarden_logins_to_drop(home, config)
@@ -81,26 +81,8 @@ def main():
     files, executable = desired_files(config, home, hooks_by_tool)
     entries = desired_entries(config, home, hooks_by_tool)
     state = load_state(home)
-    wanted = {target.relative_to(home).as_posix(): digest(contents)
-              for target, contents in files.items()}
-    verbs = decide(wanted, state["files"], lambda key: file_hash(home / key))
-    for key, verb in verbs.items():
-        if (verb == "keep" and home / key in executable
-                and not (home / key).stat().st_mode & 0o111):
-            verbs[key] = "chmod"
-
-    shared = {}
-
-    def entry_hash(key):
-        relative, _, dotted = key.partition("#")
-        if relative not in shared:
-            shared[relative] = read_shared(home, relative)
-        path, _raw, data = shared[relative]
-        value = entry_value(path, data, dotted.split("."))
-        return None if value is MISSING else digest(canonical(value).encode())
-
-    wanted_entries = {key: digest(canonical(value).encode()) for key, value in entries.items()}
-    entry_verbs = decide(wanted_entries, state["entries"], entry_hash)
+    wanted, verbs = plan_files(home, files, executable, state["files"])
+    wanted_entries, entry_verbs, shared, changes = plan_entries(home, entries, state["entries"])
 
     removed = {home / key for key, verb in verbs.items() if verb.startswith("delete")}
     parents = {key: blocking_parent(home, home / key, removed)
@@ -114,27 +96,8 @@ def main():
         print("STOP: jira-cred-agent and jira-mcp-* (a Jira login moved to foblet, so "
               "Bitwarden's copy must not stay in memory)")
 
-    changes = {}
-    for key, verb in entry_verbs.items():
-        if verb not in ("keep", "forget"):
-            relative, _, dotted = key.partition("#")
-            changes.setdefault(relative, {})[tuple(dotted.split("."))] = entries.get(
-                key, MISSING)
-    for relative in changes:
-        path, raw, _data = shared[relative]
-        parent = blocking_parent(home, path, set()) if raw is None else None
-        if parent:
-            print(f"BLOCKED (parent is not a folder): {parent}")
-            blocked = True
-    # Every shared file is rendered before the first write, so a file sync
-    # cannot edit safely stops the run with nothing written.
-    rewrites = {}
-    for relative, changes_here in changes.items():
-        path, raw, data = shared[relative]
-        if relative.endswith(".toml"):
-            rewrites[relative] = edit_toml(path, raw.decode() if raw else "", changes_here)
-        else:
-            rewrites[relative] = edit_json(data, changes_here)
+    rewrites, entries_blocked = render_entries(home, shared, changes)
+    blocked |= entries_blocked
 
     new_state = {"files": wanted, "entries": wanted_entries}
     adopted = sum(1 for section, found in (("files", verbs), ("entries", entry_verbs))
@@ -166,32 +129,8 @@ def main():
         raise ValueError("could not stop jira-cred-agent and jira-mcp-*, and no file was "
                          "changed; run ./sync --apply again")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    for relative, contents in rewrites.items():
-        path, raw, _data = shared[relative]
-        # The tools rewrite these files while they run. Do not write over a
-        # change that arrived after sync read the file.
-        if (path.read_bytes() if path.is_file() else None) != raw:
-            raise ValueError(f"{path} changed during sync; run again")
-        if raw is not None:
-            back_up(home, relative, stamp, path)
-        write_file(path, contents.encode(), stamp)
-    # Deletions come first so a file that became a folder of the same name works.
-    for key, verb in verbs.items():
-        target = home / key
-        if verb.startswith("delete"):
-            if verb == "delete+backup":
-                back_up(home, key, stamp)
-            target.unlink()
-        if verb.startswith("delete") or verb == "forget":
-            prune(home, target)
-    for key, verb in verbs.items():
-        target = home / key
-        if verb == "chmod":
-            target.chmod(0o755)
-        elif verb in ("create", "replace", "replace+backup"):
-            if verb == "replace+backup":
-                back_up(home, key, stamp)
-            write_file(target, files[target], stamp, target in executable)
+    write_entries(home, shared, rewrites, stamp)
+    apply_files(home, verbs, files, executable, stamp)
     # The state file goes last: after a crash the next run finds the written
     # items equal to what it wants and records them then.
     write_file(home / STATE, (json.dumps(new_state, indent=2) + "\n").encode(), stamp)

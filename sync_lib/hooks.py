@@ -1,7 +1,7 @@
 import json
 import sys
 
-from .common import ROOT, SHARED, TOOLS, is_enabled
+from .common import ROOT, SHARED, TOOLS, is_enabled, parse_harness
 
 
 # Neutral event name -> per tool (native event name, matcher). A shared hook is
@@ -42,12 +42,7 @@ def hook_harnesses(path, data):
         return with_hooks
     if not isinstance(harness, str):
         raise ValueError(f'{path}: harness must be a string like "claude-code, cursor"')
-    harnesses = [name.strip() for name in harness.split(",")]
-    if any(name not in with_hooks for name in harnesses):
-        raise ValueError(f"{path}: harness names must be one of {', '.join(with_hooks)}")
-    if len(set(harnesses)) != len(harnesses):
-        raise ValueError(f"{path}: duplicate harness names")
-    return harnesses
+    return parse_harness(path, harness, with_hooks)
 
 
 def native_hook(path, data, tool):
@@ -113,12 +108,6 @@ def tool_hooks(config):
             sources.setdefault((tool, path.stem), []).append((path, data))
     names = {name for _, name in sources}
     unknown = set(config.get("hooks") or {}) - names
-    legacy = unknown & {tool for tool in TOOLS if "hooks" in TOOLS[tool]}
-    if legacy:
-        raise ValueError(
-            f"config.json hooks still switches whole tools: {', '.join(sorted(legacy))}. "
-            "Hooks are now switched by name. Replace each tool key with the hook names "
-            "you want off, or keep a hook away from one tool with its \"harness\" field.")
     if unknown:
         # A stale entry must not block the run: its hook may just have been
         # removed from the repository and its installed copies need cleanup.
