@@ -40,7 +40,7 @@ from sync_lib.config import load_config
 from sync_lib.desired import desired_entries, desired_files
 from sync_lib.hooks import tool_hooks
 from sync_lib.jira import (apply_foblet_modules, bitwarden_logins_to_drop, check_foblet_jira,
-                           foblet_module_changes, foblet_modules, jira_instances,
+                           foblet_module_changes, foblet_modules, foblet_urls,
                            removals_first)
 from sync_lib.mcp import edit_json, edit_toml, entry_value, read_shared
 from sync_lib.state import (announce, back_up, blocking_parent, decide, file_hash, load_state,
@@ -73,7 +73,7 @@ def main():
     config = load_config()
     modules = foblet_modules(config)
     real_home = home == Path.home().resolve()
-    if real_home and any(foblet for *_rest, foblet in jira_instances(config)):
+    if real_home and foblet_urls(config):
         check_foblet_jira()
     module_changes = foblet_module_changes(modules) if real_home else {}
     stop_bitwarden = real_home and bitwarden_logins_to_drop(home, config)

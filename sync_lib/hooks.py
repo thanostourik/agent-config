@@ -1,7 +1,7 @@
 import json
 import sys
 
-from .common import ROOT, SHARED, TOOLS, is_enabled
+from .common import ROOT, SHARED, TOOLS, is_enabled, parse_harness
 
 
 # Neutral event name -> per tool (native event name, matcher). A shared hook is
@@ -42,12 +42,7 @@ def hook_harnesses(path, data):
         return with_hooks
     if not isinstance(harness, str):
         raise ValueError(f'{path}: harness must be a string like "claude-code, cursor"')
-    harnesses = [name.strip() for name in harness.split(",")]
-    if any(name not in with_hooks for name in harnesses):
-        raise ValueError(f"{path}: harness names must be one of {', '.join(with_hooks)}")
-    if len(set(harnesses)) != len(harnesses):
-        raise ValueError(f"{path}: duplicate harness names")
-    return harnesses
+    return parse_harness(path, harness, with_hooks)
 
 
 def native_hook(path, data, tool):
