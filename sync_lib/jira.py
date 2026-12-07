@@ -26,17 +26,7 @@ def jira_instances(config):
     """Return (instance key, url, gate, foblet) tuples."""
     if not is_enabled(config, "mcp", "jira"):
         return []
-    mcp = config.get("mcp")
-    if mcp is None:
-        return []
-    if not isinstance(mcp, dict):
-        raise ValueError("config.json mcp must be an object")
-    jira = mcp.get("jira")
-    if jira is None:
-        return []
-    if not isinstance(jira, dict):
-        raise ValueError("config.json mcp.jira must be an object")
-    instances = jira.get("instances")
+    instances = (config.get("mcp") or {}).get("jira", {}).get("instances")
     if instances is None:
         return []
     if not isinstance(instances, dict):
@@ -81,6 +71,10 @@ def valid_foblet_url(url):
 
 def foblet_host(url):
     return urlsplit(url).netloc.lower().removesuffix(":443")
+
+
+def foblet_urls(config):
+    return [url for _name, url, _gate, foblet in jira_instances(config) if foblet]
 
 
 def jira_servers(config):
@@ -154,7 +148,7 @@ def bitwarden_logins_to_drop(home, config):
     path = home / JIRA_URLS
     cached = {url.rstrip("/") for url in path.read_text().split()} if path.is_file() else set()
     return any({url.rstrip("/"), f"{url.rstrip('/')}/auth-gate"} & cached
-               for _name, url, _gate, foblet in jira_instances(config) if foblet)
+               for url in foblet_urls(config))
 
 
 def removals_first(changes):

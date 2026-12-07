@@ -1,7 +1,6 @@
 import json
 import os
 import tomllib
-from pathlib import Path
 
 from .common import MISSING, canonical
 
@@ -144,45 +143,3 @@ def edit_toml(path, text, changes):
         raise ValueError(f"{path}: cannot safely edit {names}. Write each one as its own "
                          "[mcp_servers.<name>] table, or remove it by hand, then run again.")
     return result
-
-
-def edit_json(data, changes):
-    for keys, value in changes.items():
-        bucket = data
-        for key in keys[:-1]:
-            bucket = bucket.setdefault(key, {})
-        if value is not MISSING:
-            bucket[keys[-1]] = value
-            continue
-        bucket.pop(keys[-1], None)
-        if not bucket and len(keys) > 1:
-            del data[keys[0]]
-    return json.dumps(data, indent=2) + "\n"
-
-
-def read_shared(home, relative):
-    """Read a tool-owned file that holds sync entries.
-
-    A symlink is followed: the file belongs to the tool and the user, so it
-    stays where they put it.
-    """
-    path = Path(os.path.realpath(home / relative))
-    if not path.exists():
-        return path, None, {}
-    if not path.is_file():
-        raise ValueError(f"{path} is not a file")
-    raw = path.read_bytes()
-    if not raw.strip():
-        return path, raw, {}
-    data = tomllib.loads(raw.decode()) if relative.endswith(".toml") else json.loads(raw)
-    if not isinstance(data, dict):
-        raise ValueError(f"{path} must be a JSON object")
-    return path, raw, data
-
-
-def entry_value(path, data, keys):
-    for key in keys[:-1]:
-        data = data.get(key, {})
-        if not isinstance(data, dict):
-            raise ValueError(f"{path}: {key} must be an object")
-    return data.get(keys[-1], MISSING)

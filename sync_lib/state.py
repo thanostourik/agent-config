@@ -125,3 +125,35 @@ def prune(home, target):
                 continue
             except OSError:
                 return
+
+
+def plan_files(home, files, executable, recorded):
+    """Return the wanted hash and the verb of every wanted or recorded file."""
+    wanted = {target.relative_to(home).as_posix(): digest(contents)
+              for target, contents in files.items()}
+    verbs = decide(wanted, recorded, lambda key: file_hash(home / key))
+    for key, verb in verbs.items():
+        if (verb == "keep" and home / key in executable
+                and not (home / key).stat().st_mode & 0o111):
+            verbs[key] = "chmod"
+    return wanted, verbs
+
+
+def apply_files(home, verbs, files, executable, stamp):
+    # Deletions come first so a file that became a folder of the same name works.
+    for key, verb in verbs.items():
+        target = home / key
+        if verb.startswith("delete"):
+            if verb == "delete+backup":
+                back_up(home, key, stamp)
+            target.unlink()
+        if verb.startswith("delete") or verb == "forget":
+            prune(home, target)
+    for key, verb in verbs.items():
+        target = home / key
+        if verb == "chmod":
+            target.chmod(0o755)
+        elif verb in ("create", "replace", "replace+backup"):
+            if verb == "replace+backup":
+                back_up(home, key, stamp)
+            write_file(target, files[target], stamp, target in executable)

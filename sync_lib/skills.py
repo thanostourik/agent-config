@@ -1,7 +1,7 @@
 import re
 
-from .common import SKILL_DESTINATIONS, TOOLS
-from .jira import jira_instances
+from .common import SKILL_DESTINATIONS, TOOLS, parse_harness
+from .jira import foblet_urls
 
 
 SKILL_DEFAULT = re.compile(r"\{\{defaults\.([a-z][a-z0-9_]*)\}\}")
@@ -14,14 +14,9 @@ JIRA_FOBLET = "{{jira.foblet}}"
 
 
 def valid_skill_default(value):
-    if isinstance(value, list):
-        return all(valid_skill_default_text(item) for item in value)
-    return valid_skill_default_text(value)
-
-
-def valid_skill_default_text(value):
-    return (isinstance(value, str) and bool(value.strip()) and value == value.strip()
-            and len(value.splitlines()) == 1 and "{{" not in value and "}}" not in value)
+    return all(isinstance(item, str) and bool(item.strip()) and item == item.strip()
+               and len(item.splitlines()) == 1 and "{{" not in item and "}}" not in item
+               for item in (value if isinstance(value, list) else [value]))
 
 
 def render_skill_default(value):
@@ -30,18 +25,17 @@ def render_skill_default(value):
     return value
 
 
+def render_marker(contents, marker, value, source):
+    """Replace {{name.key}} with value; any other {{name marker stops sync."""
+    name = marker[2:].partition(".")[0]
+    if re.search(rf"\{{\{{\s*{name}\b", contents.replace(marker, "")):
+        raise ValueError(f"{source}: malformed {name} marker; use {marker}")
+    return contents.replace(marker, render_skill_default(value))
+
+
 def render_allow(contents, config, source):
-    if re.search(r"\{\{\s*allow\b", contents.replace(ALLOW_RESTRICTED, "")):
-        raise ValueError(f"{source}: malformed allow marker; use {ALLOW_RESTRICTED}")
     restricted = config.get("allow", {}).get("restricted", [])
-    return contents.replace(ALLOW_RESTRICTED, render_skill_default(restricted))
-
-
-def render_jira_foblet(contents, config, source):
-    if re.search(r"\{\{\s*jira\b", contents.replace(JIRA_FOBLET, "")):
-        raise ValueError(f"{source}: malformed jira marker; use {JIRA_FOBLET}")
-    urls = [url for _name, url, _gate, foblet in jira_instances(config) if foblet]
-    return contents.replace(JIRA_FOBLET, render_skill_default(urls))
+    return render_marker(contents, ALLOW_RESTRICTED, restricted, source)
 
 
 def render_skill_markdown(skill, config):
@@ -63,9 +57,10 @@ def render_skill_markdown(skill, config):
     if missing:
         raise ValueError(f"configuration skills.{skill.name}.defaults is missing "
                          f"values: {', '.join(sorted(missing))}")
-    return {file: render_jira_foblet(render_allow(
+    urls = foblet_urls(config)
+    return {file: render_marker(render_allow(
                 SKILL_DEFAULT.sub(lambda match: render_skill_default(values[match[1]]),
-                                  contents), config, file), config, file).encode("utf-8")
+                                  contents), config, file), JIRA_FOBLET, urls, file).encode("utf-8")
             for file, contents in markdown.items()}
 
 
@@ -95,10 +90,5 @@ def skill_harnesses(entry):
             raise ValueError(f'{entry}: use exactly two spaces then harness: "grok, opencode"')
         if harnesses is not None:
             raise ValueError(f"{entry}: duplicate metadata.harness")
-        harnesses = [name.strip() for name in match[1].split(",")]
-        if any(name not in SKILL_DESTINATIONS for name in harnesses):
-            raise ValueError(
-                f"{entry}: harness names must be one of {', '.join(SKILL_DESTINATIONS)}")
-        if len(set(harnesses)) != len(harnesses):
-            raise ValueError(f"{entry}: duplicate harness names")
+        harnesses = parse_harness(entry, match[1], list(SKILL_DESTINATIONS))
     return harnesses if harnesses is not None else list(TOOLS)

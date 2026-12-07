@@ -63,20 +63,17 @@ MISSING = object()
 
 
 def is_enabled(config, section, name):
-    """Missing section or name is on. enabled: true is the same as missing."""
-    items = config.get(section)
-    if items is None:
-        return True
-    if not isinstance(items, dict):
-        raise ValueError(f"config.json {section} must be an object")
-    entry = items.get(name)
-    if entry is None:
-        return True
-    if not isinstance(entry, dict):
-        raise ValueError(f"config.json {section}.{name} must be an object")
-    if "enabled" not in entry:
-        return True
-    return entry["enabled"]
+    """Missing section or name is on. load_config has checked the types."""
+    return (config.get(section) or {}).get(name, {}).get("enabled", True)
+
+
+def parse_harness(source, text, allowed):
+    harnesses = [name.strip() for name in text.split(",")]
+    if any(name not in allowed for name in harnesses):
+        raise ValueError(f"{source}: harness names must be one of {', '.join(allowed)}")
+    if len(set(harnesses)) != len(harnesses):
+        raise ValueError(f"{source}: duplicate harness names")
+    return harnesses
 
 
 def canonical(value):
