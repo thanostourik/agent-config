@@ -158,7 +158,7 @@ class SyncTest(unittest.TestCase):
                          {"theme": "dark", "hooks": {"Stop": [{"hooks": []}]}})
         self.run_sync("--check")
 
-    def test_hook_for_a_tool_without_hooks_stops_sync(self):
+    def test_native_opencode_hook_stops_sync(self):
         self.write_hook("opencode", "edit", {"afterFileEdit": []})
         self.run_sync("--apply", expected=2)
         self.assertFalse(self.home.exists())
@@ -193,7 +193,7 @@ class SyncTest(unittest.TestCase):
         self.write_hook("shared", "render", {"event": ["after-edit"], "command": "x"})
         self.run_sync("--apply", expected=2)
         self.write_hook("shared", "render", {"event": "after-edit", "command": "x",
-                                             "harness": "opencode"})
+                                             "harness": "vim"})
         self.run_sync("--apply", expected=2)
         self.write_hook("shared", "render", {"event": "after-edit", "command": "x",
                                              "timeouts": 30})

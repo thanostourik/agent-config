@@ -138,12 +138,12 @@ def extract_targets(payload):
     args = payload.get("tool_input") or {}
     paths = [
         args.get(key)
-        for key in ("file_path", "path", "file", "target_file")
+        for key in ("file_path", "filePath", "path", "file", "target_file")
         if isinstance(args.get(key), str)
     ]
     globs = [
         args.get(key)
-        for key in ("glob", "pattern")
+        for key in ("glob", "include", "pattern")
         if isinstance(args.get(key), str)
     ]
     return "claude_or_codex", paths, globs, payload.get("cwd") or ""
