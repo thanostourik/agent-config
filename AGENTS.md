@@ -33,7 +33,8 @@ Two things to keep as they are:
 - `hooks/<tool>/<name>.json`: one hook for one tool, in that tool's native
   shape: an object of event name to list of hook items, the same object that
   sits under the tool's `hooks` key. Only Claude Code, Codex, Grok, Cursor,
-  and Antigravity support hooks.
+  and Antigravity accept these. OpenCode runs hooks only from plugin code, so
+  it takes only shared hooks.
 - `hooks/shared/<name>.json`: one hook for every tool with hooks, written once
   in a neutral shape that sync translates. See "Hooks" below.
 - `bin/<name>`: a script that hooks or skills call. Sync installs it into
@@ -47,9 +48,9 @@ Two things to keep as they are:
   system-wide destructive commands (Docker prunes, bulk Docker removals,
   recursive `rm` on root/home/system directories, and raw disk writes), env
   dumps, and shell reads of `.env`, private key, and credential files across
-  Claude Code, Codex, Grok, Cursor, and Antigravity. It needs only Python.
+  Claude Code, Codex, Grok, Cursor, OpenCode, and Antigravity. It needs only Python.
   `guard-read` is a pre-read hook script that blocks file read and search tools
-  from opening `.env`, private key, and credential files across those same five
+  from opening `.env`, private key, and credential files across those same six
   tools. It needs only Python.
   `mcp-atlassian-start` bridges a coding tool's stdio MCP connection to a
   persistent, sandboxed `mcp-atlassian` HTTP daemon (`systemd` user unit
@@ -88,6 +89,8 @@ Two things to keep as they are:
   persistent daemon(s) at login, not in a thread's first turn. Desktops without
   XDG autostart (a bare window manager) need that command in their own startup
   config.
+- `opencode-hooks.js`: the OpenCode plugin that runs shared hooks. Sync
+  fills in the enabled hooks and installs it. See "Hooks" below.
 - `config.defaults.json`: the shipped settings for skills, agents, hooks, and
   Jira MCP. The optional, gitignored `config.json` overrides single settings:
   sync merges objects key by key, and any other value replaces the shipped
@@ -207,7 +210,7 @@ entry of another shape, or a malformed `{{allow` marker stops sync.
 | `claude-code` | `~/.claude/CLAUDE.md` | `~/.claude/skills/` | `~/.claude/agents/` | `~/.claude/settings.json` | `~/.claude.json` (`mcpServers`) |
 | `codex` | `~/.codex/AGENTS.md` | `~/.codex/skills/` | `~/.codex/agents/` | `~/.codex/hooks.json` | `~/.codex/config.toml` (`mcp_servers`) |
 | `grok` | `~/.grok/AGENTS.md` | `~/.grok/skills/` | `~/.grok/agents/` | `~/.grok/hooks/agent-config.json` | `~/.grok/config.toml` (`mcp_servers`) |
-| `opencode` | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skill/` | `~/.config/opencode/agent/` | none | `~/.config/opencode/opencode.json` (`mcp`) |
+| `opencode` | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skill/` | `~/.config/opencode/agent/` | `~/.config/opencode/plugin/agent-config-hooks.js` | `~/.config/opencode/opencode.json` (`mcp`) |
 | `cursor` | `~/.cursor/rules/agent-config.mdc` | `~/.cursor/skills/` | `~/.cursor/agents/` | `~/.cursor/hooks.json` | `~/.cursor/mcp.json` (`mcpServers`) |
 | `gemini` | `~/.gemini/config/AGENTS.md` | `~/.gemini/config/skills/` | `~/.gemini/config/agents/` | `~/.gemini/config/hooks.json` | `~/.gemini/config/mcp_config.json` (`mcpServers`) |
 | `agents` (only through `harness`) | none | `~/.agents/skills/` | none | none | none |
@@ -251,7 +254,7 @@ A shared hook looks like this:
 ```
 
 Without `harness`, a shared hook installs to Claude Code, Codex, Grok, Cursor,
-and Antigravity. When present, it selects only the listed tools from those five;
+OpenCode, and Antigravity. When present, it selects only the listed tools from those six;
 unknown or repeated names stop sync before any write. Per-tool hooks and agent
 definitions use their tool directory and have no `harness` field. `event` must be a key
 of the `HOOK_EVENTS` table in `sync`, which maps it to each tool's event name
@@ -266,7 +269,13 @@ to keep one hook away from one tool, list the other tools in its `harness`.
 Sync merges the enabled hooks of each tool, sorted by name, into one object of
 event name to hook items. Codex and Grok get it as `{"hooks": ...}` in their
 hook files, Cursor as `{"version": 1, "hooks": ...}`. Antigravity's `hooks.json` holds
-named hooks, so it gets `{"agent-config": ...}`. Claude Code keeps hooks inside
+named hooks, so it gets `{"agent-config": ...}`. OpenCode has no hook file:
+its hooks are functions in a plugin. Sync installs `opencode-hooks.js` with the
+merged hooks filled in. Before a matching tool runs, the plugin sends the hook
+command the same JSON that Claude Code sends (`tool_input` holds OpenCode's own
+arguments, such as `filePath`), and blocks the tool when the command exits
+with 2, using its stderr as the reason. Per-tool `hooks/opencode/` files stop
+sync. Claude Code keeps hooks inside
 `settings.json` next to other settings, so sync owns only the `hooks` key
 there: it reads the installed `settings.json`, replaces that one key, and
 writes the file back. If the file already has a `hooks` key that sync did not
