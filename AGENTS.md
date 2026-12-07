@@ -151,7 +151,8 @@ Two things to keep as they are:
 - `sync`: the install script. Plain Python with no extra packages. Its code
   lives in `sync_lib/`, one module per area: `common` (paths and shared
   helpers), `config`, `skills`, `hooks`, `jira` (Jira and foblet), `mcp` (MCP
-  and TOML editing), `state` (ownership and writes), and `desired` (what to
+  servers and TOML editing), `entries` (sync's entries inside tool-owned
+  files), `state` (ownership and file writes), and `desired` (what to
   install). `sync` itself holds only the command line and the run.
 - `tests/test_sync.py`: tests for the install script.
 
