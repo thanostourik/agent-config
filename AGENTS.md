@@ -148,7 +148,11 @@ Two things to keep as they are:
   links to `docs/skills.md`, `docs/configuration.md`, and
   `docs/verification.md` for the details. Sync does not copy them. When you
   add a skill or script, add it to the README's table and to `docs/skills.md`.
-- `sync`: the install script. Plain Python with no extra packages.
+- `sync`: the install script. Plain Python with no extra packages. Its code
+  lives in `sync_lib/`, one module per area: `common` (paths and shared
+  helpers), `config`, `skills`, `hooks`, `jira` (Jira and foblet), `mcp` (MCP
+  and TOML editing), `state` (ownership and writes), and `desired` (what to
+  install). `sync` itself holds only the command line and the run.
 - `tests/test_sync.py`: tests for the install script.
 
 If a skill or agent folder does not exist or is empty, sync skips it. Create
@@ -217,9 +221,10 @@ entry of another shape, or a malformed `{{allow` marker stops sync.
 
 `bin/` is not in the table. Every file in it goes to `~/.local/bin/`.
 
-The `TOOLS` dictionary at the top of `sync` holds the instruction, skill, agent,
-and hook paths. `SKILL_DESTINATIONS` adds `agents` to the skill paths. MCP
-destinations sit next to them. To change a path, change it there.
+The `TOOLS` dictionary in `sync_lib/common.py` holds the instruction, skill, agent,
+and hook paths. `SKILL_DESTINATIONS` adds `agents` to the skill paths. The MCP
+destinations are `MCP_JSON` and `MCP_TOML` in `sync_lib/mcp.py`. To change a
+path, change it there.
 
 Sync merges Jira MCP into those MCP files without converting formats. Cursor,
 Claude Code, and Antigravity get a `command` / `args` / `env` stdio server.
@@ -257,7 +262,7 @@ Without `harness`, a shared hook installs to Claude Code, Codex, Grok, Cursor,
 OpenCode, and Antigravity. When present, it selects only the listed tools from those six;
 unknown or repeated names stop sync before any write. Per-tool hooks and agent
 definitions use their tool directory and have no `harness` field. `event` must be a key
-of the `HOOK_EVENTS` table in `sync`, which maps it to each tool's event name
+of the `HOOK_EVENTS` table in `sync_lib/hooks.py`, which maps it to each tool's event name
 and item shape. Today that table
 holds `after-edit`, `before-command`, and `before-read`. Add a row when a hook needs another event. `timeout`
 is seconds. Keys other than these four stop sync. A name under `hooks` in
