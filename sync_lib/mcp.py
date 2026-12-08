@@ -27,7 +27,7 @@ def mcp_gui_env():
 
 
 def server_args(url, gate):
-    return [url, "--gate"] if gate else [url]
+    return [url, "--gate", gate] if gate else [url]
 
 
 def stdio_server(helper, url, env, gate):

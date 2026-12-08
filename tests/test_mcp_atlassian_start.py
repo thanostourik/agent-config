@@ -27,11 +27,8 @@ ITEM = {
     }
 }
 GATE_ITEM = {
-    "login": {
-        "username": "gate-user",
-        "password": "gate-password",
-        "uris": [{"uri": "https://jira.example.com/auth-gate"}],
-    }
+    "name": "Example Gate",
+    "login": {"username": "gate-user", "password": "gate-password"},
 }
 
 FAKE_BW = """#!/usr/bin/env python3
@@ -65,7 +62,8 @@ if args[:1] == ["sync"]:
 if args[:2] == ["list", "items"]:
     if os.environ.get("BW_SESSION") != "fake-session-key":
         sys.exit(1)
-    query = args[args.index("--url") + 1] if "--url" in args else ""
+    flag = "--url" if "--url" in args else "--search"
+    query = args[args.index(flag) + 1] if flag in args else ""
     items = json.loads((state / "items.json").read_text())
     print(json.dumps(items.get(query, [])))
     sys.exit(0)
@@ -369,12 +367,9 @@ os.execv(args[idx], args[idx:])
     def test_gate_uses_throwaway_token_and_rewrites_urls(self):
         self.start_cred_agent({
             "https://jira.example.com": {"username": "jira-user", "password": "jira-password"},
-            "https://jira.example.com/auth-gate": {
-                "username": "gate-user",
-                "password": "gate-password",
-            },
+            "Example Gate": {"username": "gate-user", "password": "gate-password"},
         })
-        result = self.run_helper(args=("https://jira.example.com", "--gate"))
+        result = self.run_helper(args=("https://jira.example.com", "--gate", "Example Gate"))
         out = json.loads(self.env_out.read_text())
         self.assertTrue(out["JIRA_URL"].startswith("http://127.0.0.1:"))
         self.assertEqual(out["JIRA_USERNAME"], "jira-user")

@@ -22,9 +22,12 @@ Needs a Linux desktop session with systemd and these commands installed: `bw`
    `jira-cred-agent` and the persistent sandboxed `mcp-atlassian` daemon is
    warm before the first thread (Bitwarden locks again immediately afterward).
    Then restart the coding tools.
-5. When an instance sets `"gate": true`, the user adds a Bitwarden login whose
-   URI is that Jira URL plus `/auth-gate`. Its username is the Authentik
-   username and its password an Authentik app password, not the Jira account.
+5. When Authentik sits in front of the Jira, set `"gate"` on the instance to
+   the name of the user's Authentik gate login, for example
+   `"gate": "Company Authentik Gate"`. The user keeps one Bitwarden login with
+   that name and no URI, since the same gate sits in front of every service.
+   Its username is the Authentik username and its password an Authentik app
+   password, not the Jira account.
    When Authentik no longer sits in front of Jira, set `"gate": false` and run
    `./sync --apply` again.
 
@@ -35,7 +38,7 @@ Agents use it through the `foblet-jira` skill, which runs `foblet jira --url <Ji
 foblet holds the login, so agents can use it but never read it.
 
 foblet `v0.1.0-rc.2` or newer must be installed and hold the logins: the Jira login under the
-Jira URL, and with `"gate": true` the Authentik login under the Jira URL plus `/auth-gate`.
+Jira URL, and with a `"gate"` the Authentik login under the name that `"gate"` holds.
 The TourikOS and desktop setups install it.
 
 1. Add `"foblet": true` to the instance in `config.json`, for example
@@ -51,7 +54,7 @@ The TourikOS and desktop setups install it.
 Sync then does the rest:
 
 - It installs the `foblet-jira` skill with the URL and removes the instance's MCP server.
-- With `"gate": true`, it installs the foblet module `<key in lower case>-gate`, which sends the
+- With a `"gate"`, it installs the foblet module `<key in lower case>-gate`, which sends the
   Authentik login with every request to that Jira's host. It removes the module again when the
   instance drops `"gate"` or `"foblet"`, is renamed or removed, or Jira is turned off. Gate works
   only on a self-hosted Jira: sync refuses it on Jira Cloud.
