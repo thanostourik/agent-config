@@ -118,7 +118,7 @@ class Gate:
         if reason == "AUTHENTICATED_FAILED" or "Login failed" in text:
             return "Jira rejected the username or password from Bitwarden."
         if status == 401 and found.get("x-powered-by", "").lower() == "authentik":
-            return "Authentik rejected the Bitwarden login for the auth-gate item."
+            return "Authentik rejected the Bitwarden gate login."
         return f"Jira login failed ({status})."
 
     def login(self):

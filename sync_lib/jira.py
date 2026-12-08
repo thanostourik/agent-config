@@ -44,9 +44,10 @@ def jira_instances(config):
             raise ValueError(
                 f"config.json mcp.jira.instances.{name}.url must be a non-empty string")
         gate = entry.get("gate", False)
-        if not isinstance(gate, bool):
+        if gate is not False and not valid_gate_name(gate):
             raise ValueError(
-                f"config.json mcp.jira.instances.{name}.gate must be true or false")
+                f"config.json mcp.jira.instances.{name}.gate must be false or the name of "
+                "the gate login item, on one line and without \"://\"")
         foblet = entry.get("foblet", False)
         if not isinstance(foblet, bool):
             raise ValueError(
@@ -57,6 +58,11 @@ def jira_instances(config):
                 "or https://host/path to use foblet")
         items.append((name, url.strip(), gate, foblet))
     return items
+
+
+def valid_gate_name(gate):
+    return (isinstance(gate, str) and gate.strip() == gate and gate != ""
+            and "://" not in gate and gate.isprintable())
 
 
 def valid_foblet_url(url):
@@ -109,7 +115,7 @@ def foblet_modules(config):
                              "API token in the Authorization header, which a gate takes too: "
                              "remove \"gate\"")
         modules[module] = FOBLET_MODULE_MARK + (f"[front]\nhosts = [{json.dumps(host)}]\n"
-                           f"login = {json.dumps(url.rstrip('/') + '/auth-gate')}\n"
+                           f"login = {json.dumps(gate)}\n"
                            'type = "basic"\n').encode()
     return modules
 
@@ -146,9 +152,9 @@ def foblet_module_changes(modules):
 def bitwarden_logins_to_drop(home, config):
     """Whether a Jira login that moved to foblet may still sit in Bitwarden's cache."""
     path = home / JIRA_URLS
-    cached = {url.rstrip("/") for url in path.read_text().split()} if path.is_file() else set()
-    return any({url.rstrip("/"), f"{url.rstrip('/')}/auth-gate"} & cached
-               for url in foblet_urls(config))
+    lines = path.read_text().splitlines() if path.is_file() else []
+    cached = {line.split("\t")[0].rstrip("/") for line in lines}
+    return any(url.rstrip("/") in cached for url in foblet_urls(config))
 
 
 def removals_first(changes):

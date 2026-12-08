@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # it gets opencode-hooks.js with the merged hooks filled in.
 # bin/ installs to ~/.local/bin; hooks and skills call those scripts by name.
 # With a Jira instance that uses Bitwarden, a login autostart entry unlocks the vault.
-# A Jira instance with "foblet": true and "gate": true gets a foblet module,
+# A Jira instance with "foblet": true and a "gate" gets a foblet module,
 # which sync installs and removes with sudo, only when it runs for the real home.
 TOOLS = {
     "claude-code": {"instructions": ".claude/CLAUDE.md", "hooks": ".claude/settings.json",

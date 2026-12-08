@@ -83,12 +83,8 @@ def desired_files(config, home, hooks_by_tool):
             executable.add(target)
     servers = jira_servers(config)
     if servers:
-        urls = []
-        for _name, url, gate in servers:
-            urls.append(url)
-            if gate:
-                urls.append(f"{url.rstrip('/')}/auth-gate")
-        files[home / JIRA_URLS] = ("\n".join(urls) + "\n").encode()
+        lines = [f"{url}\t{gate}" if gate else url for _name, url, gate in servers]
+        files[home / JIRA_URLS] = ("\n".join(lines) + "\n").encode()
         files[home / ".config/autostart/jira-vault-unlock.desktop"] = (
             "[Desktop Entry]\nType=Application\nName=Unlock Jira vault\n"
             f"Exec={home}/.local/bin/mcp-atlassian-start --unlock\n"
