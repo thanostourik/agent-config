@@ -12,8 +12,8 @@ over Streamable HTTP on 127.0.0.1 with a random per-session secret path stored
 in a 0600 state file. Normal thread starts bridge stdio to that warm daemon in
 milliseconds instead of booting Python and FastMCP on every thread.
 
-With --gate, jira-gate-proxy handles the Authentik gate and Jira session
-cookies. mcp-atlassian receives only a random per-session token and never sees
+With --gate <name>, jira-gate-proxy handles the Authentik gate and Jira session
+cookies, signing in to the gate with the Bitwarden login of that name. mcp-atlassian receives only a random per-session token and never sees
 the real Jira or Authentik passwords.
 """
 
@@ -155,12 +155,10 @@ def host_only(item, host):
     return False
 
 
-def pick_item(items, needle, allow_host):
+def pick_item(items, needle):
     for item in items:
         if exact_uri(item, needle):
             return item
-    if not allow_host:
-        return None
     host = urllib.parse.urlsplit(needle).hostname or needle
     for item in items:
         if host_only(item, host):
@@ -247,11 +245,11 @@ def bw_sync(session):
         return False, "Bitwarden sync timed out."
 
 
-def bw_list_url(session, query):
+def bw_list(session, flag, query):
     env = os.environ.copy()
     env["BW_SESSION"] = session
     res = subprocess.run(
-        ["bw", "--nointeraction", "list", "items", "--url", query],
+        ["bw", "--nointeraction", "list", "items", flag, query],
         capture_output=True,
         text=True,
         env=env,
@@ -266,34 +264,46 @@ def bw_list_url(session, query):
     return data if isinstance(data, list) else []
 
 
-def bw_lookup_one(session, url, exact):
-    items = bw_list_url(session, url)
-    found = pick_item(items, url, allow_host=not exact)
-    if found is None and not exact:
-        host = urllib.parse.urlsplit(url).netloc
-        if host and host != url:
-            found = pick_item(bw_list_url(session, host), host, allow_host=True)
+def bw_find_url(session, url):
+    found = pick_item(bw_list(session, "--url", url), url)
+    host = urllib.parse.urlsplit(url).netloc
+    if found is None and host and host != url:
+        found = pick_item(bw_list(session, "--url", host), host)
+    return found
+
+
+def bw_find_name(session, name):
+    named = [item for item in bw_list(session, "--search", name)
+             if (item.get("name") or "").lower() == name.lower()]
+    if len(named) > 1:
+        die(f"Bitwarden has {len(named)} items named {name!r}. Keep one.")
+    return named[0] if named else None
+
+
+def bw_lookup_one(session, key, by_name):
+    found = bw_find_name(session, key) if by_name else bw_find_url(session, key)
     if found is None:
         return None
     login = found.get("login") or {}
     user = login.get("username") or ""
     password = login.get("password") or ""
     if not user or not password:
-        die(f"Bitwarden login for {url} has no username or password.")
+        die(f"Bitwarden login for {key} has no username or password.")
     return user, password
 
 
 def ensure_cached(sock_path, lock_path, targets, sync_first=False):
-    missing = [(url, exact) for url, exact in targets if cache_get(sock_path, url) is None]
+    missing = [(key, by_name) for key, by_name in targets if cache_get(sock_path, key) is None]
     if not missing:
-        return {url: cache_get(sock_path, url) for url, _ in targets}
+        return {key: cache_get(sock_path, key) for key, _ in targets}
 
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         if not agent_alive(sock_path):
             start_agent(sock_path)
-        missing = [(url, exact) for url, exact in targets if cache_get(sock_path, url) is None]
+        missing = [(key, by_name) for key, by_name in targets
+                   if cache_get(sock_path, key) is None]
         if missing:
             session = bw_unlock()
             synced = False
@@ -301,30 +311,41 @@ def ensure_cached(sock_path, lock_path, targets, sync_first=False):
             if sync_first:
                 synced, sync_err = bw_sync(session)
             fetched = {}
-            for url, exact in missing:
-                creds = bw_lookup_one(session, url, exact)
+            for key, by_name in missing:
+                creds = bw_lookup_one(session, key, by_name)
                 if creds is None and not synced:
                     synced, sync_err = bw_sync(session)
                     if synced:
-                        creds = bw_lookup_one(session, url, exact)
+                        creds = bw_lookup_one(session, key, by_name)
                 if creds is None:
                     if not synced and sync_err:
                         die(f"Bitwarden vault refresh failed.\n{sync_err}")
-                    die(f"Bitwarden has no login for {url}. The login URI must match this URL.")
-                fetched[url] = {"username": creds[0], "password": creds[1]}
+                    if by_name:
+                        die(f"Bitwarden has no login named {key!r}.")
+                    die(f"Bitwarden has no login for {key}. The login URI must match this URL.")
+                fetched[key] = {"username": creds[0], "password": creds[1]}
             del session
             res = agent_call(sock_path, {"op": "put", "items": fetched})
             if not res.get("ok"):
                 die(f"Failed to cache Jira credentials: {res.get('error', 'unknown error')}")
 
-    return {url: cache_get(sock_path, url) for url, _ in targets}
+    return {key: cache_get(sock_path, key) for key, _ in targets}
 
 
-def read_configured_urls(home):
+def read_configured_instances(home):
     path = home / ".config/agent-config/jira-urls"
     if not path.is_file():
         return []
-    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    instances = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        url, _tab, gate = line.partition("\t")
+        if url.strip():
+            instances.append((url.strip().rstrip("/"), gate or None))
+    return instances
+
+
+def credential_targets(url, gate):
+    return [(url, False), (gate, True)] if gate else [(url, False)]
 
 
 def files_dir_for(home):
@@ -553,19 +574,14 @@ def launch_mcp_http(home, mcp_env, port, mcp_path):
 def serve_daemon(home, runtime, url, gate, state_path):
     sock_path = runtime / "jira-cred-agent.sock"
     lock_path = runtime / "jira-cred-agent.lock"
-    gate_url = f"{url.rstrip('/')}/auth-gate"
-    targets = [(url, False)]
-    if gate:
-        targets.append((gate_url, True))
-
-    cached = ensure_cached(sock_path, lock_path, targets)
+    cached = ensure_cached(sock_path, lock_path, credential_targets(url, gate))
     jira_user, jira_password = cached[url]
 
     files_dir = files_dir_for(home)
     proxy = None
     proxy_url = ""
     if gate:
-        gate_user, gate_password = cached[gate_url]
+        gate_user, gate_password = cached[gate]
         proxy_token = secrets.token_urlsafe(32)
         proxy, proxy_url = start_gate_proxy(
             url, jira_user, jira_password, gate_user, gate_password, proxy_token
@@ -619,11 +635,7 @@ def ensure_daemon(home, runtime, url, gate):
     need("systemd-run", "systemctl", "uvx", "bwrap")
     sock_path = runtime / "jira-cred-agent.sock"
     cred_lock = runtime / "jira-cred-agent.lock"
-    gate_url = f"{url.rstrip('/')}/auth-gate"
-    targets = [(url, False)]
-    if gate:
-        targets.append((gate_url, True))
-    ensure_cached(sock_path, cred_lock, targets)
+    ensure_cached(sock_path, cred_lock, credential_targets(url, gate))
 
     lock_path = runtime / f"jira-mcp-{key}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -642,7 +654,7 @@ def ensure_daemon(home, runtime, url, gate):
         state_path.unlink(missing_ok=True)
         serve_args = [str(Path(__file__).resolve()), "--serve", url]
         if gate:
-            serve_args.append("--gate")
+            serve_args.extend(["--gate", gate])
         serve_args.extend(["--state-file", str(state_path)])
         subprocess.run(
             [
@@ -736,55 +748,55 @@ def bridge_stdio(home, runtime, url, gate):
 
 def main():
     args = sys.argv[1:]
+    usage = "usage: mcp-atlassian-start <jira-url> [--gate <name>] | --unlock"
     if not args:
-        die("usage: mcp-atlassian-start <jira-url> [--gate] | --unlock [<url> ...]")
+        die(usage)
 
     home, runtime = setup_env()
     sock_path = runtime / "jira-cred-agent.sock"
     lock_path = runtime / "jira-cred-agent.lock"
 
     if args[0] == "--serve":
+        serve_usage = ("usage: mcp-atlassian-start --serve <jira-url> [--gate <name>] "
+                       "--state-file <path>")
         rest = args[1:]
         if not rest:
-            die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
+            die(serve_usage)
         url = rest[0]
-        gate = False
+        gate = None
         state_file = None
         i = 1
         while i < len(rest):
-            if rest[i] == "--gate":
-                gate = True
-                i += 1
+            if rest[i] == "--gate" and i + 1 < len(rest):
+                gate = rest[i + 1]
+                i += 2
             elif rest[i] == "--state-file" and i + 1 < len(rest):
                 state_file = Path(rest[i + 1])
                 i += 2
             else:
-                die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
+                die(serve_usage)
         if state_file is None:
-            die("usage: mcp-atlassian-start --serve <jira-url> [--gate] --state-file <path>")
+            die(serve_usage)
         serve_daemon(home, runtime, url, gate, state_file)
         return
 
-    if args[0] == "--unlock":
-        urls = args[1:] or read_configured_urls(home)
-        if not urls:
+    if args == ["--unlock"]:
+        instances = read_configured_instances(home)
+        targets = list(dict.fromkeys(
+            target for url, gate in instances for target in credential_targets(url, gate)))
+        if not targets:
             return
-        targets = [(u, u.rstrip("/").endswith("/auth-gate")) for u in urls]
         ensure_cached(sock_path, lock_path, targets, sync_first=True)
-        url_set = {u.rstrip("/") for u in urls}
-        for u in urls:
-            stripped = u.rstrip("/")
-            if stripped.endswith("/auth-gate"):
-                continue
-            ensure_daemon(home, runtime, stripped, f"{stripped}/auth-gate" in url_set)
+        for url, gate in instances:
+            ensure_daemon(home, runtime, url, gate)
         return
 
     url = args[0]
-    gate = False
-    if len(args) == 2 and args[1] == "--gate":
-        gate = True
+    gate = None
+    if len(args) == 3 and args[1] == "--gate":
+        gate = args[2]
     elif len(args) != 1:
-        die("usage: mcp-atlassian-start <jira-url> [--gate] | --unlock [<url> ...]")
+        die(usage)
 
     bridge_stdio(home, runtime, url, gate)
 

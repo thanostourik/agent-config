@@ -63,8 +63,8 @@ Two things to keep as they are:
   instead of booting Python and FastMCP on every thread. systemd runs the
   daemon outside any sandbox a thread is in. A TourikOS session has its own
   `127.0.0.1`: there the script reaches the daemon at the address that the
-  session's `/etc/hosts` gives for `host.docker.internal`. Pass `--gate` when
-  Authentik sits in front of that Jira and deletes the Authorization header.
+  session's `/etc/hosts` gives for `host.docker.internal`. Pass `--gate <name>`
+  when Authentik sits in front of that Jira and deletes the Authorization header.
   The flag starts `jira-gate-proxy`, which sends the Authentik username and app
   password in that header, logs in to Jira lazily on the first request with the
   real Bitwarden login, and keeps the session cookie. `mcp-atlassian` talks
@@ -74,16 +74,21 @@ Two things to keep as they are:
   from its own address, and `mcp-atlassian` downloads only from the address it
   was given, so the proxy points those addresses in Jira's replies at itself.
   The Authentik username and app
-  password are a second Bitwarden login whose URI is the Jira URL plus
-  `/auth-gate`. Sync adds `--gate` when the instance sets `"gate": true`.
+  password are a second Bitwarden login, found by its name `<name>` (upper and
+  lower case do not matter), not by a URI: the same gate sits in front of every
+  service, so the item has none.
+  Two items with that name stop the script. Sync adds `--gate <name>` when the
+  instance sets `"gate": "<name>"`.
   `jira-cred-agent` (systemd user unit `jira-cred-agent`, `0600` Unix socket in
   `XDG_RUNTIME_DIR`) caches only the fetched Jira and gate logins in RAM.
   Bitwarden is unlocked once per desktop session via a short-lived `bw unlock`
-  call, only those URLs are read, and Bitwarden is never left unlocked or
+  call, only those logins are read, and Bitwarden is never left unlocked or
   running. `systemctl --user stop jira-cred-agent` clears the cached
   credentials from RAM and removes the socket; stopping `jira-mcp-<hash>` stops
   the persistent MCP daemon. When a Jira instance that uses Bitwarden is configured, sync also
-  writes `~/.config/agent-config/jira-urls` and the login autostart entry
+  writes `~/.config/agent-config/jira-urls`, one Jira URL per line, followed
+  by a tab and the gate login's name when there is one, and the login
+  autostart entry
   `~/.config/autostart/jira-vault-unlock.desktop`, which runs
   `mcp-atlassian-start --unlock` to pre-cache the logins and warm up the
   persistent daemon(s) at login, not in a thread's first turn. Desktops without
@@ -106,8 +111,11 @@ Two things to keep as they are:
   `.json`. One entry switches that item for every tool. For example,
   `"skills": {"bro": {"enabled": false}}` removes `bro` from all tools.
   `mcp.jira.instances` holds Jira URLs. It is empty in `config.defaults.json`;
-  add instances only in `config.json`. `"gate": true` on an instance adds
-  `--gate`. A missing `gate` and `"gate": false` keep the direct connection.
+  add instances only in `config.json`. `"gate": "<name>"` on an instance names
+  the login item of the Authentik gate, in Bitwarden and in Passbolt, and adds
+  `--gate <name>`. The name is one line, without `://`, or foblet would take it
+  for an address. A missing `gate` and `"gate": false` keep the direct
+  connection.
   `"foblet": true` on an instance replaces its MCP server with the
   `foblet-jira` skill: foblet, a separate service that runs as its own Linux
   user, holds the login, and agents call `foblet jira --url <url>`. Its URL
@@ -116,9 +124,9 @@ Two things to keep as they are:
   `..` segment, valid `%` escapes, and a port, if any, without leading zeros. A skill whose `SKILL.md` holds
   `{{jira.foblet}}` gets the URLs of those instances there, joined like a
   skill default list, and installs only when at least one instance uses
-  foblet. With `"gate": true` too, sync installs the foblet module
+  foblet. With a `gate` too, sync installs the foblet module
   `<key in lower case>-gate`: a `basic` front login for the URL's host with
-  the entry `<url>/auth-gate`. It runs `sudo foblet module add` on a copy in a
+  the entry that `gate` names. It runs `sudo foblet module add` on a copy in a
   folder only root can write (`sudo -A` when `SUDO_ASKPASS` is set), and
   `sudo foblet module rm` once the module is no longer wanted. It removes
   every module that goes or changes before it adds any, because foblet refuses
