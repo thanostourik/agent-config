@@ -33,6 +33,11 @@
 
 - Plans are files directly in `.plans/` (no subfolders), named `YYYY-MM-DD-short-slug.md`, and are
   committed.
+- Write plans as if the repository is public. Never include sensitive or environment-specific
+  details (IPs, hostnames, internal URLs, server names, local paths, credentials, emails, or
+  client/employer names) or references to unrelated repos, projects, or URLs—even when they came up
+  in conversation as inspiration or examples. Describe the requirement or pattern directly, and use
+  generic placeholders (`example.com`, `/path/to/file`) when an example is needed.
 - Temporary files you create while working (analysis notes, scratch reports, subagent handoffs)
   go in `.plans/scratch/`. Git ignores that folder and any `*.html` files next to plans through
   `.plans/.gitignore`.
