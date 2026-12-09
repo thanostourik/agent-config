@@ -3,7 +3,7 @@
 Every skill installs to all six tools unless noted. The agent starts most of them by
 itself when the task fits. Skills marked *Manual* run only when you name them:
 
-- Claude Code, Cursor, Grok: type `/skill-name`, for example `/squash-merge-pr`.
+- Claude Code, Cursor, Grok, Antigravity, OpenCode: type `/skill-name`, for example `/squash-merge-pr`.
 - Codex: type `$skill-name`, for example `$squash-merge-pr`.
 
 To turn a skill off or change its defaults, see [configuration.md](configuration.md).
@@ -14,7 +14,7 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 | Skill | What it does |
 |---|---|
 | `file-pr` | Opens a PR, or updates the existing one, with a title and description that match the branch. |
-| `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. |
+| `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. Also handles stacked PR branches with `gh stack`. |
 | `takeover` | Takes over a colleague's PR and works on it until it is ready for you to merge. It never merges. |
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
 | `squash-merge-pr` | *Manual.* Squash-merges the PR and cleans up its branches and worktree. |
@@ -23,8 +23,8 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 
 | Skill | What it does |
 |---|---|
-| `peer-review` | Independent read-only review: runs your default fast reviewers in parallel, a named provider, or `deep` mode (adds deep reviewers in the background while fast results report first). |
-| `peer-review-loop` | Reviews your branch in rounds using `peer-review`'s fast and deep reviewers, fixes real findings, proves the result works, and checks that proof with a fresh reviewer. |
+| `peer-review` | Independent read-only review. Modes: `peer review` (runs default fast reviewers in parallel), `peer review deep` (adds deep reviewers in the background while fast results report first), or named reviewers (`codex`, `claude`, `grok`, `cursor-grok`, `gemini`). |
+| `peer-review-loop` | Reviews your branch in rounds using `peer-review`'s fast and deep reviewers, tracks findings in a ledger, fixes real bugs, proves the result works, and checks that proof with a fresh reviewer. Re-running on the same branch reviews only new commits. |
 | `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. |
 
 ## Planning and writing
@@ -33,15 +33,15 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 |---|---|
 | `grill-me` | Interviews you about a plan or decision in rounds of numbered questions, each with a recommended answer. |
 | `html-communication` | Presents a plan, report, comparison, or UI mockup as one readable HTML file. |
-| `draftie` | Uploads one HTML file to draftie and gives you its link, or reads a draft back from a draftie link. Needs `npx draftie auth login` once. |
+| `draftie` | Uploads an HTML file to draftie and returns its link, or reads, updates, or deletes an existing draft from a draftie link. Needs `npx draftie auth login` once. |
 | `bro` | *Manual.* Restates the last message in plain language, without jargon. |
 
 ## Coordination and tickets
 
 | Skill | What it does |
 |---|---|
-| `t3-fan-out` | Starts one T3 thread and worktree per task, waits for all of them, and reports once. Say "fan out" to trigger it, "detach" to let the threads run on their own, or "delegates" to run the tasks as delegates of the current thread. |
-| `create-jira-issue` | Creates or drafts Jira issues through the Jira MCP server, after asking which project. |
+| `t3-fan-out` | Starts one T3 thread and worktree per task, waits for all of them, and reports once. Modes: default ("fan out"), "detach" (starts threads without waiting), or "delegates" (runs tasks as delegates of the current thread). |
+| `create-jira-issue` | Drafts or creates Jira issues using your connected Jira tools. Drafting writes only the title and description for review; creating asks which project to use first if you did not name one. |
 | `foblet-jira` | Tells agents how to use `foblet jira` for the Jira instances that set `"foblet": true`. Sync installs it only when one does. |
 
 ## Verification
@@ -51,10 +51,10 @@ These install to Claude Code, Codex, Grok, Cursor, and Antigravity, not to OpenC
 
 | Skill | What it does |
 |---|---|
-| `create-project-local-stack` | *Manual.* Writes `local-stack/` in a project: one command that starts everything the app needs. |
-| `create-project-verification-skill` | *Manual.* Writes the project's own `verify-<app>` skill. |
-| `maintain-project-verification-skill` | *Manual.* Updates a project's `verify-<app>` skill after the generator here changed. |
-| `with-verification` | Add "with verify" to any request. The agent runs the project's `verify-<app>` skill before it calls the work done. |
+| `create-project-local-stack` | *Manual.* Writes `local-stack/` in a project: one command that starts everything the app needs, either for local development (`up`) or isolated for agents (`up --app --stubs --name <name>`). |
+| `create-project-verification-skill` | *Manual.* Generates the project's `verify-<app>` skill. Modes: default (records every feature), `quick` (sets up the environment and one starter recipe), and `add <surface>` (adds another surface, such as a phone app, to an existing verify skill). |
+| `maintain-project-verification-skill` | *Manual.* Upgrades a project's `verify-<app>` skill after the generator here changes (copies updated shipped files and converts old recipes). Does not record uncovered features; use `/verify-<app> full` for that. |
+| `with-verification` | Add "with verify" or "with verification" to any request. The agent finds the project's `verify-<app>` skill (or its companion QA repository) and runs it before calling the work done. |
 
 ## Scripts
 
@@ -64,8 +64,9 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 |---|---|
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
-| `verify-time` | Prints how much of the working time of Claude Code sessions went into `bin/verify`: drives, stack starts, drive rounds, repeated drives and waiting for room. Needs only Python. |
-| `mcp-atlassian-start` | Starts the Jira MCP server with the login it reads from Bitwarden. |
-| `jira-gate-proxy` | Lets `mcp-atlassian-start --gate` reach a Jira that sits behind Authentik. |
+| `verify-time` | Breaks down how much time Claude Code sessions spent in `bin/verify` (starting the stack, running feature recipes, retries, and waiting in the memory queue). Needs only Python. |
+| `mcp-atlassian-start` | Starts the sandboxed Jira MCP server using logins fetched through `jira-cred-agent`. |
+| `jira-cred-agent` | Caches Bitwarden Jira and Authentik gate logins in memory so Bitwarden only needs to unlock once per desktop session. |
+| `jira-gate-proxy` | Lets `mcp-atlassian-start --gate` reach a Jira instance sitting behind Authentik. |
 | `guard-command` | Pre-command hook script that blocks irreversible system-wide destructive commands (Docker prunes, bulk Docker wipes, recursive `rm` on root/home/system directories, and raw disk writes), env dumps, and shell reads of `.env` and credential files. |
 | `guard-read` | Pre-read hook script that blocks file read and search tools from opening `.env`, private key, and credential files. |
