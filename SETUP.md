@@ -8,7 +8,7 @@ after that. Add a section when something new needs steps beyond `./sync`.
 Needs a Linux desktop session with systemd and these commands installed: `bw`
 (Bitwarden CLI, already logged in with `bw login`), `uvx`, `bwrap` (bubblewrap),
 `zenity`, `python3`, `setpriv`, `systemd-run`, and `systemctl`.
-`mcp-atlassian-start` stops with a message naming any that is missing.
+If any of these are missing, `mcp-atlassian-start` stops and tells you which one.
 
 1. If `config.json` is missing, create it containing `{}`.
 2. Ask for each Jira URL unless the user already gave it. Add each instance
@@ -22,11 +22,11 @@ Needs a Linux desktop session with systemd and these commands installed: `bw`
    `jira-cred-agent` and the persistent sandboxed `mcp-atlassian` daemon is
    warm before the first thread (Bitwarden locks again immediately afterward).
    Then restart the coding tools.
-5. When Authentik sits in front of the Jira, set `"gate"` on the instance to
+5. When Authentik sits in front of Jira, set `"gate"` on the instance to
    the name of the user's Authentik gate login, for example
    `"gate": "Company Authentik Gate"`. The user keeps one Bitwarden login with
    that name and no URI, since the same gate sits in front of every service.
-   Its username is the Authentik username and its password an Authentik app
+   Its username is the Authentik username and its password is an Authentik app
    password, not the Jira account.
    When Authentik no longer sits in front of Jira, set `"gate": false` and run
    `./sync --apply` again.
@@ -38,7 +38,7 @@ Agents use it through the `foblet-jira` skill, which runs `foblet jira --url <Ji
 foblet holds the login, so agents can use it but never read it.
 
 foblet `v0.1.0-rc.2` or newer must be installed and hold the logins: the Jira login under the
-Jira URL, and with a `"gate"` the Authentik login under the name that `"gate"` holds.
+Jira URL, and (when `"gate"` is set) the Authentik login under the `"gate"` name.
 The TourikOS and desktop setups install it.
 
 1. Add `"foblet": true` to the instance in `config.json`, for example
@@ -62,18 +62,16 @@ Sync then does the rest:
   so Bitwarden's copy of that login does not stay in memory. Instances that still use
   Bitwarden unlock again on their next use. When none is left, sync also removes the
   `jira-urls` file and the login autostart entry.
-- It stops before changing anything when foblet on the machine has no `foblet jira`.
+- It stops before changing anything if the installed foblet does not have the `jira` module.
 
 To switch back to Bitwarden, remove `"foblet": true` and follow steps 3 to 5 of the Bitwarden
 setup at the top of this section.
 
 ## Peer review
 
-`peer-review`'s `claude` reviewer runs in Claude Code's sandbox. On Linux that
-needs `bwrap` (package `bubblewrap`) and `socat`; without them Claude refuses
-to start. The command also needs `jq`; without it the command stops before
-Claude starts. The `cursor-grok` reviewer needs `jq` to read its report; Cursor
-brings its own sandbox.
+`peer-review`'s `claude` reviewer runs in Claude Code's sandbox. On Linux it needs
+`bwrap` (package `bubblewrap`), `socat`, and `jq`. The `cursor-grok` reviewer also
+needs `jq` to parse its report (Cursor brings its own sandbox).
 
 ## T3 Code Antigravity
 

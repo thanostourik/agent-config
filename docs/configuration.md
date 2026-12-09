@@ -27,9 +27,9 @@ change. Every key you leave out keeps its shipped value.
 
 ### Turn something off
 
-Set `enabled` to `false` under `skills`, `agents`, or `hooks`. The key is the skill's
-folder name, or the agent's or hook's file name without the extension. The next
-`./sync --apply` removes it from every tool.
+Set `enabled` to `false` under `skills`, `agents`, `hooks`, or `mcp` (for `jira`). The key
+is the skill's folder name, or the agent's or hook's file name without the extension. The
+next `./sync --apply` removes it from every tool.
 
 ```json
 { "skills": { "bro": { "enabled": false } } }
@@ -37,9 +37,9 @@ folder name, or the agent's or hook's file name without the extension. The next
 
 ### Change a skill default
 
-Some skills have a `defaults` object in `config.defaults.json`, for example the model a
-reviewer uses. Copy the key you want into `config.json` and give it a new value. A list
-replaces the whole shipped list.
+Some skills expose a `defaults` object in `config.defaults.json` (for example reviewer
+lists, models, effort levels, and default Jira assignee). Copy the key you want into
+`config.json` and give it a new value. A list replaces the whole shipped list.
 
 ```json
 { "skills": { "peer-review": { "defaults": { "codex_model": "<model id>" } } } }

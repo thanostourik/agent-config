@@ -22,9 +22,9 @@ and sync did not write it, sync stops and names the file. To replace such files,
 `./sync --apply --replace-existing`. Sync first saves the old files under
 `~/.config/agent-config/backups/`.
 
-A few tools need more than copied files: Jira, Claude reviews, and stacked PRs. Their
-steps are in [SETUP.md](SETUP.md). You can let an agent do them. Paste this into a new
-session:
+Some features need extra machine setup beyond copied files, such as Jira, peer reviews,
+Android verification, stacked PRs, Codex hooks, and T3 Code Antigravity. Their steps are in
+[SETUP.md](SETUP.md). You can let an agent handle them by pasting this into a new session:
 
 ```
 Follow SETUP.md in this repository and complete every setup the tools in this repo need.
@@ -38,8 +38,8 @@ Follow SETUP.md in this repository and complete every setup the tools in this re
 | `skills/` | Skills: instructions for one kind of task, such as opening a PR. | Each tool's skills folder |
 | `bin/` | Scripts that skills and hooks call. | `~/.local/bin/` |
 
-Sync can also install agent definitions, hooks, and a Jira MCP server. See
-[AGENTS.md](AGENTS.md) for those and for the exact install paths.
+Sync also installs built-in safety hooks (`guard-command`, `guard-read`), agent definitions,
+and Jira MCP servers. See [AGENTS.md](AGENTS.md) for those and for the exact install paths.
 
 ## Skills
 
@@ -80,22 +80,23 @@ Agents need your Jira login. You choose for each Jira site where it comes from:
 |---|---|---|
 | Setting on the instance | none | `"foblet": true` |
 | What the agent uses | a Jira MCP server | the `foblet jira` command, through the `foblet-jira` skill |
-| Who holds the login | your own user, in a file only you can open | foblet, a background service that runs as its own Linux user |
+| Who holds the login | your own user (Bitwarden, cached in memory by `jira-cred-agent`) | foblet, a background service that runs as its own Linux user |
 | Can an agent read the login? | yes | no |
 | What the machine needs | the Bitwarden CLI (`bw`), and your master password once | [foblet](https://github.com/thanostourik/foblet), installed and connected to your password manager |
 
-A site without `"foblet": true` keeps working as before and never needs foblet. To switch a
-site, add `"foblet": true` to it and run `./sync --apply`. Sync does the rest, including the
-Authentik sign-in for a site behind it; [SETUP.md](SETUP.md#with-foblet) has the details and how
-to switch back.
+A site without `"foblet": true` keeps using Bitwarden and never needs foblet. To switch a
+site, add `"foblet": true` to it and run `./sync --apply`. Sync handles the rest, including
+Authentik sign-in if the site sits behind one; [SETUP.md](SETUP.md#with-foblet) has the
+details and how to switch back.
 
 ## More
 
-- [docs/skills.md](docs/skills.md): every skill and script, and what it does.
-- [docs/configuration.md](docs/configuration.md): all settings, and every `./sync` command.
+- [docs/skills.md](docs/skills.md): every skill, its modes, and every helper script.
+- [docs/configuration.md](docs/configuration.md): all settings and `./sync` commands.
 - [docs/verification.md](docs/verification.md): how an agent runs the real app to prove
   its change works.
-- [SETUP.md](SETUP.md): extra machine setup for Jira, Claude reviews, and stacked PRs.
+- [SETUP.md](SETUP.md): extra machine setup for Jira, peer reviews, Android verification,
+  stacked PRs, Codex hooks, and T3 Code Antigravity.
 - [AGENTS.md](AGENTS.md): how this repository works inside. Folder layout, install paths,
   what sync may overwrite, how to add a skill, and how to run the tests.
 
