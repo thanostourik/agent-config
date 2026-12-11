@@ -95,7 +95,8 @@ A local URL, a branch name or a separate container project name is not a marker.
 - A run's environment lives from `bin/verify up` to `bin/verify down`, usually one task. A
   second `bin/verify up` reuses it when every marker still checks out. It restarts the
   app, plus any dependency whose files changed, and recreates nothing when nothing
-  changed. Recipes create their own data, so no reseed is needed.
+  changed ([What a second `up` restarts](#what-a-second-up-restarts)). Recipes create
+  their own data, so no reseed is needed.
 - Anything not owned is off limits: never attach to it, change it, reset it or stop it. If
   a required port or resource is occupied, report a blocker.
 - If ownership is uncertain, report a blocker. Never wipe an environment to hide missing
@@ -119,10 +120,10 @@ A local URL, a branch name or a separate container project name is not a marker.
   proxy in the run's stack.
 - Inspect startup commands for side effects on files, data and processes. After choosing
   isolation and cleanup, launch once and compare against the recorded original state.
-- If the app watches files and reloads, run it with watching off or from a copy under
-  `.cache/`. Recorders save recipes inside the checkout while the app runs, and every save
-  would reload the app under the other features. A reload you cannot avoid means asking the
-  user.
+- If the app reloads when any file of the checkout changes, not only its own source, run
+  it with watching off or from a copy under `.cache/`. Recorders save recipes inside the
+  checkout while the app runs, and every save would reload the app under the other
+  features. A reload you cannot avoid means asking the user.
 - A stub for an outside service the app calls, such as a sign-in provider, belongs in the
   skill's `bin/` and runs inside the run's environment.
 
@@ -141,6 +142,46 @@ A local URL, a branch name or a separate container project name is not a marker.
   left. Do this before checking that required resources are free.
 - If cleanup fails, keep the ownership record, and report what remains and how to finish.
   Do not claim completion.
+
+## What a second `up` restarts
+
+A second `bin/verify up` restarts the app, so no feature runs the code from before an
+edit. That restart is wasted when the app's dev command reloads changed files by itself.
+The skill's `reloads` file says what it reloads:
+
+- Each line is a folder, relative to the repository root, whose every file the dev command
+  reloads by itself, such as `apps/web/src/`. In a companion repo a line starts with the
+  app's name, such as `shop/src/`.
+- Leave out everything else: a lockfile, a framework or build config, an env file,
+  generated code, the source of another service. A changed file that no line covers
+  restarts the app. So a missing line costs a restart, and a wrong line makes features run
+  old code.
+- A dev command that reloads only when a request arrives, or only after a compile step,
+  reloads nothing here: a job or a queue consumer would still run the old code.
+- Write the file empty when the dev command reloads nothing. An upgrade asks for the file
+  while it does not exist.
+- Prove each line before you keep it, on a run that uses the dev command. Edit a file
+  under it so that a page, a response or an output changes, and run `bin/verify up`. Its
+  `up:` line must say `no app restart`, and the app must serve the change. Undo the edit,
+  and remove a line that fails. In a companion, edit a copy of the app checkout and point
+  `APP_<NAME>` at it.
+
+The runner compares the checkouts' files with those of the last successful `up`. It calls
+`launch.sh` with `VERIFY_KEEP_APP=1` when every changed file is a recipe or under a line of
+`reloads`, and the main copy runs the dev command. `launch.sh` then leaves a running app
+alone and does everything else as usual: it starts an app that died, restarts the
+dependencies whose files changed, waits, and signs in. Lanes run the production build and
+never get it.
+
+These dev commands ran on a real project. Add a row only after its proof passed on one:
+
+| Dev command | `reloads` |
+| --- | --- |
+| `next dev` | the app's own source folders: `app/`, `pages/`, `src/` and `public/`, whichever exist |
+| `./mvnw spring-boot:run` | empty |
+
+For any other dev command, list the folders you expect it to reload and keep the ones
+whose proof passes.
 
 ## Shared level
 

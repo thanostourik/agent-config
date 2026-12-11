@@ -100,10 +100,11 @@ run `verify down` first after changing one, as it already does for an edited mig
 
 ### The generator proves the list
 
-Step 3 of the generator writes `reloads` and the `launch.sh` rule. Its lifecycle check
-gains one item: for each line of `reloads`, edit a file under it so a page or response
-changes, run `verify up`, confirm the app serves the change and the `up:` line says no
-app restart, then revert the edit. A line that fails the check is removed.
+Step 3 of the generator writes `reloads` and the `launch.sh` rule. Each line is proved
+before it stays: edit a file under it so a page or response changes, run `verify up`,
+confirm the app serves the change and the `up:` line says no app restart, then revert the
+edit. A line that fails the proof is removed. The proof is stated once, with the `reloads`
+rules in `references/lifecycle.md`, so quick mode and upgrades follow it too.
 
 `PROJECT.md`'s Environment section lists the folders, next to the dependency restarts it
 already lists.
@@ -119,9 +120,9 @@ prove each line as above. `maintain-project-verification-skill` describes the it
 - `skills/create-project-verification-skill/references/verify`: compute the changed files
   before `launch.sh`, set `VERIFY_KEEP_APP`, print the `up:` note.
 - `skills/create-project-verification-skill/SKILL.md`: the `launch.sh` rule, the `reloads`
-  file, the `PROJECT.md` line, the lifecycle check.
+  file, the `PROJECT.md` line.
 - `skills/create-project-verification-skill/references/lifecycle.md`: what a second `up`
-  does, and the framework table.
+  does, the `reloads` rules with their proof, and the framework table.
 - `skills/create-project-verification-skill/references/verify-skill.md`: what a second
   `up` does, and the ignored-file rule.
 - `skills/create-project-verification-skill/references/upgrade` and

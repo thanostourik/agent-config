@@ -76,6 +76,7 @@ anything. Ask whether to replace it (delete and generate again), upgrade it with
   features/<feature>.sh
   .gitignore          holds .cache/
   apps                companion repo only
+  reloads             the folders the dev command reloads by itself (step 3); empty when none
 .claude/skills/verify-<app>/SKILL.md   stub from <generator>/references/claude-stub.md
 .claude/settings.json                  "Bash(sudo:*)" merged into permissions.deny
 ```
@@ -180,6 +181,10 @@ At the other levels, write the scripts below into `bin/` and make each one execu
     changed. A second `bin/verify up` then takes seconds. Example: a sign-in server in
     another repo's stack loads a theme built from this repo. After a theme edit, a second
     `up` restarts that server too, or no feature sees the edit.
+  - With `VERIFY_KEEP_APP=1` it does not stop or start an app that is running, and does
+    everything else as usual. The runner sets it when the dev command already reloaded
+    every changed file. Write the skill's `reloads` file for that, as "What a second `up`
+    restarts" in [`references/lifecycle.md`](references/lifecycle.md) says.
 - `cleanup.sh` removes only what the run created, after success, failure and interruption,
   and checks that none of it remains. It never checks resources that existed before. With
   no run recorded, it exits 0.
@@ -358,8 +363,8 @@ Write `PROJECT.md`, about 10 KB, with these sections:
   markers, and the success paths the isolation cannot reach (such as a real payment that a
   stub replaces).
 - **Environment:** what `launch.sh`, `cleanup.sh` and `doctor.sh` do, how long a first
-  and a second `bin/verify up` take, and which dependencies a second `up` restarts, with
-  the files whose change triggers each restart.
+  and a second `bin/verify up` take, which dependencies a second `up` restarts, with
+  the files whose change triggers each restart, and the folders `reloads` lists.
 - **Sign-in and data:** the test accounts and baseline data a recipe can count on, each
   checked with one command against the running environment.
 - **Timers:** each timer the features wait on, and how the run shortens it, or that I chose
