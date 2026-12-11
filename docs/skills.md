@@ -17,7 +17,7 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 | `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. Also handles stacked PR branches with `gh stack`. |
 | `takeover` | Takes over a colleague's PR and works on it until it is ready for you to merge. It never merges. |
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
-| `squash-merge-pr` | *Manual.* Squash-merges the PR and cleans up its branches and worktree. |
+| `squash-merge-pr` | *Manual.* Squash-merges the PR and cleans up its branches and worktree. If the base moved, it first rebases your PR with `modernize` and waits for its checks. After a conflict it stops so you can look at the result. |
 
 ## Reviews
 
@@ -62,6 +62,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 
 | Script | What it does |
 |---|---|
+| `modernize` | Does every git and `gh` step of the rebase, and stops when a conflict needs resolving. Needs `git`, a logged-in `gh`, and `jq`; stacked PRs also need the `gh stack` extension. |
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
 | `verify-time` | Breaks down how much time Claude Code sessions spent in `bin/verify` (starting the stack, running feature recipes, retries, and waiting in the memory queue). Needs only Python. |
