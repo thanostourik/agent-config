@@ -110,8 +110,8 @@ class SquashMergePrTest(unittest.TestCase):
               "mergeStateStatus": "CLEAN", "statusCheckRollup": [], **overrides}
         (self.work / "pr.json").write_text(json.dumps(pr))
 
-    def run_script(self):
-        return subprocess.run([str(SCRIPT)], cwd=self.cwd, env=self.env,
+    def run_script(self, *args):
+        return subprocess.run([str(SCRIPT), *args], cwd=self.cwd, env=self.env,
                               capture_output=True, text=True, timeout=30)
 
     def move_branch_to_worktree(self, main_checked_out):
@@ -151,11 +151,15 @@ class SquashMergePrTest(unittest.TestCase):
         self.assertEqual(self.git("branch", "--list", "feature/x"), "")
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "feature/x"), "")
 
-    def test_in_a_worktree_updates_the_main_checkout_and_removes_the_worktree(self):
+    def test_in_a_worktree_updates_the_main_checkout_and_leaves_the_worktree_removable(self):
         self.move_branch_to_worktree(main_checked_out=True)
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.cwd.exists())
+        worktree, self.cwd = self.cwd, self.work
+        self.assertTrue(worktree.exists())
+        result = self.run_script("--remove-worktrees", str(worktree))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(worktree.exists())
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
         self.assertEqual(self.git("branch", "--show-current"), "main")
         self.assertEqual(self.git("rev-parse", "main"), self.git("rev-parse", "origin/main"))
@@ -167,7 +171,6 @@ class SquashMergePrTest(unittest.TestCase):
         self.move_branch_to_worktree(main_checked_out=False)
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.cwd.exists())
         self.assertEqual(self.git("branch", "--show-current"), "other")
         self.assertEqual(self.git("rev-parse", "main"), self.git("rev-parse", "origin/main"))
         self.assertEqual(self.git("log", "-1", "--format=%s", "main"), "feat: thing (#7)")
