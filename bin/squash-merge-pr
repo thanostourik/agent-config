@@ -1,9 +1,13 @@
 #!/bin/bash
-# squash-merge-pr [PR number or URL]: squash merge the PR for the current branch into
-# its base branch, update the local base branch, point open PRs based on the PR's branch
+# squash-merge-pr [--resume] [PR number or URL]: squash merge the PR for the current branch
+# into its base branch, update the local base branch, point open PRs based on the PR's branch
 # at that base, and delete the PR's local and remote branches. In a linked worktree it
-# also removes that worktree. Stops at the first failed command or unmet
-# check, and says which step it was and whether the PR was already merged.
+# also removes that worktree. When the base has commits that the branch lacks, it first runs
+# modernize on the branch, if the PR is the user's own.
+# Stops at the first failed command or unmet check, and says which step it was and whether
+# the PR was already merged. Exits with 10 when modernize hit conflicts, and with 11 when
+# the PR's checks still run. After the checks finish, --resume goes on without rebasing again just
+# because the base moved in the meantime.
 
 set -euo pipefail
 
@@ -37,8 +41,31 @@ finish() {
 }
 trap finish EXIT
 
+resume=no
+min_checks=0
+if [ "${1:-}" = --resume ]; then
+  resume=yes
+  min_checks=1
+  shift
+fi
+
 field() {
   jq -r ".$1" <<< "$pr"
+}
+
+# read_pr <tries> [<head>]: GitHub reports UNKNOWN while it is still computing mergeability,
+# e.g. right after a push, and it takes a moment to see a pushed head and start its checks.
+read_pr() {
+  for _ in $(seq "$1"); do
+    pr=$(gh pr view "$selector" --repo "$repo" --json "$fields")
+    # Outside a conditional, so a payload jq cannot parse stops this step.
+    mergeable=$(jq -er .mergeable <<< "$pr")
+    if [ "$mergeable" != UNKNOWN ] && [ "$(field headRefOid)" = "${2:-$(field headRefOid)}" ] \
+      && [ "$(field 'statusCheckRollup | length')" -ge "$min_checks" ]; then
+      break
+    fi
+    sleep 2
+  done
 }
 
 step "checking the working tree"
@@ -50,17 +77,10 @@ linked=no
 
 step "reading the PR"
 repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner --jq .nameWithOwner)
-fields=url,number,title,body,state,baseRefName,headRefName,headRefOid,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup
+fields=url,number,title,body,state,baseRefName,headRefName,headRefOid,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author
 selector=${1:-$(git branch --show-current)}
 [ -n "$selector" ] || die "no PR given and HEAD is not on a branch"
-# GitHub reports UNKNOWN while it is still computing mergeability, e.g. right after a push.
-for _ in 1 2 3 4 5; do
-  pr=$(gh pr view "$selector" --repo "$repo" --json "$fields")
-  # Outside a conditional, so a payload jq cannot parse stops this step.
-  mergeable=$(jq -er .mergeable <<< "$pr")
-  [ "$mergeable" != UNKNOWN ] && break
-  sleep 2
-done
+read_pr 5
 
 step "checking the PR"
 url=$(field url)
@@ -80,12 +100,45 @@ fi
 base_worktree=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$base" '/^worktree /{path = substr($0, 10)} $0 == ref {print path; exit}')
 [ "$linked" = yes ] || [ -z "$base_worktree" ] || die "$base is checked out in $base_worktree, so this checkout cannot switch to it"
 [ "$(git branch --show-current)" = "$branch" ] || die "the current branch is not the PR's head branch ($branch)"
+
+step "bringing the branch up to date"
+for _ in 1 2 3; do
+  git fetch origin "$base" "$branch" && break
+  sleep 2
+done
+base_ref=refs/remotes/origin/$base
+if [ "$(git rev-parse HEAD)" != "$head" ] && [ "$(git rev-parse "refs/remotes/origin/$branch")" = "$head" ]; then
+  # GitHub rebases the PRs above a merged one. Take its result when the local commits were
+  # all pushed before and the new head holds nothing else.
+  was_pushed=$(git reflog show --format=%H "refs/remotes/origin/$branch" | grep -xc "$(git rev-parse HEAD)" || true)
+  unseen=$(git cherry HEAD "$head" "$base_ref" | sed -n 's/^+ //p'; git rev-list --merges "$head" ^HEAD "^$base_ref")
+  if [ "$was_pushed" -gt 0 ] && [ -z "$unseen" ]; then
+    git reset --keep "$head"
+  fi
+fi
 [ "$(git rev-parse HEAD)" = "$head" ] || die "the local branch is not at the PR's head commit $head"
+behind=no
+git merge-base --is-ancestor "$base_ref" HEAD || [ "$resume" = yes ] || behind=yes
+[ "$(field mergeable)" != CONFLICTING ] || behind=yes
+[ "$(field mergeStateStatus)" != BEHIND ] || behind=yes
+if [ "$behind" = yes ] && [ "$(field author.login)" = "$(gh api user --jq .login)" ]; then
+  [ "$(field 'statusCheckRollup | length')" -eq 0 ] || min_checks=1
+  "$(dirname "$0")/modernize" "$branch"
+  head=$(git rev-parse HEAD)
+  read_pr 15 "$head"
+fi
+
+step "checking that the PR can merge"
 [ "$(field mergeable)" = MERGEABLE ] || die "$url is not mergeable (mergeable: $(field mergeable))"
-unfinished=$(field statusCheckRollup | jq -r '(. // [])[]
-  | select((.status // "COMPLETED") != "COMPLETED" or ((.conclusion // .state) | IN("SUCCESS", "NEUTRAL", "SKIPPED") | not))
-  | "\(.name // .context): \(.conclusion // .state // .status)"')
-[ -z "$unfinished" ] || die $'checks are pending or failing:\n'"$unfinished"
+checks=$(field statusCheckRollup | jq -r '(. // [])[]
+  | (if (.status // "COMPLETED") != "COMPLETED" or (.state | IN("PENDING", "EXPECTED")) then "running"
+     elif (.conclusion // .state) | IN("SUCCESS", "NEUTRAL", "SKIPPED") then empty
+     else "failed" end) + " \(.name // .context): \(.conclusion // .state // .status)"')
+! grep -q '^failed ' <<< "$checks" || die $'checks are pending or failing:\n'"$checks"
+if [ -n "$checks" ] || [ "$(field 'statusCheckRollup | length')" -lt "$min_checks" ]; then
+  echo "squash-merge-pr: the checks are still running. When they finish, run: $0 --resume $url" >&2
+  exit 11
+fi
 case $(field mergeStateStatus) in
   CLEAN | HAS_HOOKS) ;;
   *) die "$url cannot be merged yet (merge state: $(field mergeStateStatus))" ;;
@@ -182,7 +235,7 @@ removed=
 [ "$linked" = no ] || removed=" The worktree $worktree is removed."
 echo "Merged $url as $merge_commit. Local $base is up to date; $branch is deleted locally and on origin.$removed"
 if [ -n "$stack" ] && [ "$(jq '.size > .position' <<< "$stack")" = true ]; then
-  echo "GitHub rebased the stacked PRs above it. In a checkout of one of them, update their local branches with: gh stack sync"
+  echo "GitHub rebased the stacked PRs above it. The next squash-merge-pr run on one of them updates its local branch."
 fi
 while read -r dependent dependent_branch; do
   [ -n "$dependent" ] || continue
