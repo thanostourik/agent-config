@@ -1,0 +1,155 @@
+#!/bin/bash
+# modernize [--base <base>] [<branch>]: rebase a branch, by default the current one, onto
+# origin's copy of its base, by default its open PR's base or else main, and push it. A branch
+# in a GitHub stack is rebased and pushed together with its stack.
+# modernize --continue: carry on after the conflicts are resolved and staged.
+# Exits with 10 when conflicts need resolving. Any other failure is a different error.
+
+set -euo pipefail
+
+# Colored gh output would break the parsing below; see squash-merge-pr.
+unset GH_FORCE_TTY
+export CLICOLOR_FORCE=0
+export NO_COLOR=1
+export GIT_EDITOR=true
+
+die() {
+  echo "modernize: $*" >&2
+  exit 1
+}
+
+rebasing() {
+  [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]
+}
+
+unresolved() {
+  git diff --name-only --diff-filter=U
+}
+
+stop_for_conflicts() {
+  unresolved >&2
+  echo "modernize: resolve the conflicts and 'git add' the files, then run: $0 --continue" >&2
+  exit 10
+}
+
+fetch() {
+  for _ in 1 2 3; do
+    git fetch origin && return
+    sleep 2
+  done
+  die "cannot fetch origin"
+}
+
+# A commit that GitHub rebased counts as the local one it came from. Other commits that are
+# only on origin are someone else's, and the push would delete them.
+check_nothing_would_be_lost() {
+  local remote=refs/remotes/origin/$1 trunk=refs/remotes/origin/$2 lost
+  git rev-parse --verify --quiet "$remote" > /dev/null || return 0
+  lost=$(git cherry "refs/heads/$1" "$remote" "$trunk" | sed -n 's/^+ //p')
+  lost+=$(git rev-list --merges "$remote" "^refs/heads/$1" "^$trunk")
+  [ -z "$lost" ] || die $'origin/'"$1"$' has commits that the local branch lacks:\n'"$lost"
+}
+
+finish_branch() {
+  [ "$(git rev-parse "refs/heads/$branch")" = "$pushed" ] || push_branch
+  rm -f "$state"
+  echo "$branch is rebased onto origin/$base and pushed."
+}
+
+push_branch() {
+  git push --force-with-lease="$branch:$pushed" -u origin "$branch" || die "could not push $branch"
+}
+
+finish_stack() {
+  gh stack push < /dev/null || die "could not push the stack"
+  rm -f "$state"
+  echo "$branch and the rest of its stack are rebased and pushed."
+}
+
+run_stack_rebase() {
+  local rc=0
+  gh stack rebase "$@" < /dev/null || rc=$?
+  [ "$rc" -ne 3 ] || stop_for_conflicts
+  [ "$rc" -eq 0 ] || die "gh stack rebase failed"
+}
+
+run_rebase() {
+  git rebase "$@" && return
+  rebasing || die "git rebase failed"
+  stop_for_conflicts
+}
+
+base=
+branch=
+resume=no
+while [ $# -gt 0 ]; do
+  case $1 in
+    --continue) resume=yes ;;
+    --base) base=${2:?--base needs a branch}; shift ;;
+    -*) die "unknown option $1" ;;
+    *) branch=$1 ;;
+  esac
+  shift
+done
+
+state=$(git rev-parse --path-format=absolute --git-path modernize-state)
+
+if [ "$resume" = yes ]; then
+  [ -e "$state" ] || die "there is no rebase to continue"
+  { read -r kind; read -r branch; read -r base; read -r onto; read -r pushed; } < "$state"
+  [ -z "$(unresolved)" ] || stop_for_conflicts
+  if [ "$kind" = stack ]; then
+    run_stack_rebase --continue
+    finish_stack
+    exit
+  fi
+  ! rebasing || run_rebase --continue
+  git merge-base --is-ancestor "$onto" "refs/heads/$branch" || die "$branch is not rebased onto $base; start again"
+  finish_branch
+  exit
+fi
+
+! rebasing || die "a rebase is already in progress"
+[ -z "$(git status --porcelain)" ] || die "there is uncommitted work"
+current=$(git branch --show-current)
+branch=${branch:-$current}
+[ -n "$branch" ] || die "HEAD is not on a branch"
+fetch
+
+number=
+in_stack=
+if [[ $(git remote get-url origin) == *github* ]]; then
+  repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner --jq .nameWithOwner)
+  pr=$(gh pr list --repo "$repo" --head "$branch" --state open --json number,baseRefName,isCrossRepository \
+    --jq 'map(select(.isCrossRepository | not))[0] // empty | "\(.number) \(.baseRefName)"')
+  read -r number pr_base <<< "$pr" || true
+  base=${base:-${pr_base:-}}
+  [ -z "$number" ] || in_stack=$(gh api "repos/$repo/pulls/$number" --jq '.stack // empty')
+fi
+base=${base:-main}
+[ "$branch" != "$base" ] || die "$branch is the base itself"
+[ "$branch" = "$current" ] || git switch "$branch"
+
+if [ -n "$in_stack" ]; then
+  stack=$(gh stack view --json < /dev/null 2> /dev/null || true)
+  if ! jq -e --arg branch "$branch" '.branches | any(.name == $branch)' <<< "$stack" > /dev/null 2>&1; then
+    gh stack checkout "$number" < /dev/null || die "could not check out the stack of PR #$number"
+    [ "$(git branch --show-current)" = "$branch" ] || git switch "$branch"
+    stack=$(gh stack view --json < /dev/null)
+  fi
+  trunk=$(jq -r .trunk <<< "$stack")
+  while read -r layer; do
+    check_nothing_would_be_lost "$layer" "$trunk"
+  done < <(jq -r '.branches[] | select(.isMerged | not) | .name' <<< "$stack")
+  printf '%s\n' stack "$branch" "$trunk" "" "" > "$state"
+  run_stack_rebase
+  finish_stack
+  exit
+fi
+
+check_nothing_would_be_lost "$branch" "$base"
+onto=$(git rev-parse --verify --quiet "refs/remotes/origin/$base") || die "origin has no branch $base"
+pushed=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch" || true)
+printf '%s\n' branch "$branch" "$base" "$onto" "$pushed" > "$state"
+run_rebase "$onto"
+finish_branch
