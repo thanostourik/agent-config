@@ -170,7 +170,14 @@ git merge-base --is-ancestor "$base_ref" HEAD || [ "$resume" = yes ] || behind=y
 [ "$(field mergeStateStatus)" != BEHIND ] || behind=yes
 if [ "$behind" = yes ] && [ "$(field author.login)" = "$(gh api user --jq .login)" ]; then
   [ "$(field 'statusCheckRollup | length')" -eq 0 ] || min_checks=1
-  "$(dirname "$0")/modernize" "$branch"
+  status=0
+  "$(dirname "$0")/modernize" "$branch" || status=$?
+  if [ "$status" -eq 10 ]; then
+    again=$0
+    [ "$min_checks" -eq 0 ] || again+=" --resume"
+    echo "squash-merge-pr: when modernize has pushed the branch, run: $again $url" >&2
+  fi
+  [ "$status" -eq 0 ] || exit "$status"
   head=$(git rev-parse HEAD)
   read_pr 15 "$head"
 fi

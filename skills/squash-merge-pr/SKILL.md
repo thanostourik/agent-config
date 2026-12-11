@@ -48,8 +48,8 @@ those steps yourself. Its exit code says what to do next:
   watches PRs, or with `gh pr checks <url> --watch` when it has none. When
   they pass, run the command that the script printed, from the same checkout.
 - **10, the rebase has conflicts:** nothing is merged yet. Resolve them in
-  that checkout as the `modernize` skill says, up to its push. Wait for the
-  checks as above, then run the script again.
+  that checkout as the `modernize` skill says, up to its push. Then run the
+  command that the script printed.
 - **Anything else, checks that fail, or a conflict that `modernize` says to
   ask about:** note the output, which also says whether the PR was merged. Do
   not retry, work around it, or finish the remaining steps by hand. Go on with
