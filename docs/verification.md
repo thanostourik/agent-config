@@ -49,7 +49,7 @@ The skill drives the app through `bin/verify`:
 
 | Command | What it does |
 |---|---|
-| `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. `--lanes N` adds extra copies for features that must run alone. |
+| `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
 | `bin/verify affected [--dry] [--base <ref>]` | Runs recipes edited by the branch plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
