@@ -70,8 +70,9 @@ setup at the top of this section.
 ## Peer review
 
 `peer-review`'s `claude` reviewer runs in Claude Code's sandbox. On Linux it needs
-`bwrap` (package `bubblewrap`), `socat`, and `jq`. The `cursor-grok` reviewer also
-needs `jq` to parse its report (Cursor brings its own sandbox).
+`bwrap` (package `bubblewrap`), `socat`, and `jq`. The `codex` reviewer needs `jq`
+to write its file permissions, and the `cursor-grok` reviewer to parse its report
+(Codex and Cursor bring their own sandboxes).
 
 ## T3 Code Antigravity
 
