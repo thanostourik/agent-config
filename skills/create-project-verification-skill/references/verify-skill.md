@@ -64,6 +64,10 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    - `verify up` reuses the run's environment when it is already up. It restarts the
      app, plus any dependency whose files changed: each runs the code it started with.
      Keep the environment up for the whole task.
+   - `verify up` prints `no app restart` when it left the app running, because the app's
+     dev server reloads every file you changed (the skill's `reloads` file lists those
+     folders). It sees only files git tracks or would add. After a change to a file git
+     ignores, such as a local env file, run `verify down` first.
    - The environment also keeps what earlier code did to it, such as the migrations it
      applied. When a change or a rebase alters one of those (edits, renames or renumbers an
      applied migration, or adds one before it), run `verify down` first, so `verify up`

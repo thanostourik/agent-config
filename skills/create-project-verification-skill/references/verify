@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # verify: drive this project's feature recipes. Shipped by create-project-verification-skill; never edit it in the project.
 # verify up [--lanes N]     start or reuse the run's environment (launch.sh, then doctor.sh); --lanes N keeps exactly N extra copies for '# alone' features
+#                           a second up restarts the app, unless every file changed since the last one is a recipe or under a folder the skill's reloads file lists
 # verify down               remove the run's environment and its lanes (cleanup.sh)
 #                           the main copy runs the app on its dev server; VERIFY_APP=build at the first up runs the production build; all and lanes always run the production build
 # verify affected [--dry]   drive the features whose recipe a change against the default branch edited, and the five closest features with an expects line that cites the code it edited, but none that passed on this code already; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
@@ -916,8 +917,20 @@ launch_errors() {
   [[ -z "$errors" ]] || printf 'verify: the app of %s logged while starting:\n%s\n' "$(lane_id "$1")" "$errors" >&2
 }
 
+keeps_app() {
+  [[ -s "$skill/reloads" && -f "$cache/up-files" && "$(app_mode 0)" == dev ]] || return 1
+  fingerprint > "$work/now"
+  changed_since "$cache/up-files" "$work/now" > "$work/changed-since-up"
+  awk -v recipes="$skill_rel/features/" '
+    FILENAME == ARGV[1] { sub(/\/*[[:space:]]*$/, ""); if ($0 != "") { folder[$0]; listed = 1 } next }
+    index($0, recipes) == 1 { next }
+    { for (name in folder) if ($0 == name || index($0, name "/") == 1) next; restart = 1; exit }
+    END { exit restart || !listed }
+  ' "$skill/reloads" "$work/changed-since-up"
+}
+
 up_env() {
-  local previous count before="" began since used lane pids=() broken=() unhealthy=()
+  local previous count before="" began since used lane keep="" pids=() broken=() unhealthy=()
   [[ -f "$cache/run-id" ]] || { echo "verify-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')" > "$cache/run-id"; : > "$cache/run-id.unmeasured"; echo "${VERIFY_APP:-dev}" > "$cache/app-mode"; }
   previous=$(lane_count) count=${lanes:-$(lane_count)}
   if ((count < previous)); then
@@ -928,8 +941,9 @@ up_env() {
   fi
   [[ -r /proc/meminfo ]] && before=$(rooms)
   began=$SECONDS since=$EPOCHSECONDS
+  keeps_app && keep=1
   if ((count == 0)); then
-    on_lane 0 "$skill/bin/launch.sh" "$@" > "$cache/launch-0.log" 2>&1 < /dev/null || {
+    VERIFY_KEEP_APP=$keep on_lane 0 "$skill/bin/launch.sh" "$@" > "$cache/launch-0.log" 2>&1 < /dev/null || {
       broken+=(0)
       echo "verify: $(lane_id 0) did not start ($cache/launch-0.log):" >&2
       tail -n 20 "$cache/launch-0.log" >&2
@@ -937,7 +951,7 @@ up_env() {
   else
     for ((lane = 0; lane <= count; lane++)); do
       ((lane <= previous)) || claim_lane "$lane" || { echo "verify: another verify changed the lanes; run up again" >&2; wait; return 1; }
-      start_copy "$lane" "$@" &
+      VERIFY_KEEP_APP=$( ((lane == 0)) && echo "$keep") start_copy "$lane" "$@" &
       exec 5>&-
       pids+=($!)
     done
@@ -966,7 +980,7 @@ up_env() {
     rm -f "$cache/run-id.unmeasured"
   fi
   fingerprint > "$cache/up-files"
-  echo "up: $(cat "$cache/run-id")$( ((count)) && echo " and $count lanes")"
+  echo "up: $(cat "$cache/run-id")$( ((count)) && echo " and $count lanes")$([[ -n "$keep" ]] && echo " (no app restart: its dev server reloads the changed files)")"
 }
 
 down_env() {
@@ -990,7 +1004,7 @@ cd "$root"
 mkdir -p "$cache"
 work=$(mktemp -d "$cache/work.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-export VERIFY_SKILL=$skill VERIFY_ROOT=$root
+export VERIFY_SKILL=$skill VERIFY_ROOT=$root VERIFY_KEEP_APP=""
 export_apps || exit 2
 not_passed=()
 command=${1:-}

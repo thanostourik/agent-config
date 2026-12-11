@@ -56,6 +56,9 @@ checked even when the script does not list them. Do them after the `launch.sh` i
   from this repo, such as a sign-in theme.
   `doctor.sh` accepts the result. Keep the ownership record of `launch.sh` and its recovery
   of an interrupted launch.
+- **`reloads`**: write the file, and the `VERIFY_KEEP_APP` rule of `launch.sh`, as "What a
+  second `up` restarts" in `<generator>/references/lifecycle.md` says, with its proof of
+  each line. Then list the folders in the Environment section of `PROJECT.md`.
 - **The project's stack** (every upgrade): the repo may have an environment that
   `<generator>/references/lifecycle.md` would pick as isolated and disposable, such as
   `local-stack/stack`, while `launch.sh` builds its own. Then:
