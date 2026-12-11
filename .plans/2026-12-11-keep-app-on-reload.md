@@ -64,7 +64,7 @@ restarts, health waits, sign-in. A dead app is started as usual.
 The `up:` line says what happened, so the agent and `verify-time` can see it:
 
 ```
-up: verify-1a2b3c (app kept: its dev server reloads the changed files)
+up: verify-1a2b3c (no app restart: its dev server reloads the changed files)
 ```
 
 `doctor.sh` still runs after `launch.sh`, so a dev server stuck in an error state fails
@@ -102,8 +102,8 @@ run `verify down` first after changing one, as it already does for an edited mig
 
 Step 3 of the generator writes `reloads` and the `launch.sh` rule. Its lifecycle check
 gains one item: for each line of `reloads`, edit a file under it so a page or response
-changes, run `verify up`, confirm the app serves the change and the `up:` line says the
-app was kept, then revert the edit. A line that fails the check is removed.
+changes, run `verify up`, confirm the app serves the change and the `up:` line says no
+app restart, then revert the edit. A line that fails the check is removed.
 
 `PROJECT.md`'s Environment section lists the folders, next to the dependency restarts it
 already lists.
@@ -139,7 +139,7 @@ prove each line as above. `maintain-project-verification-skill` describes the it
 In a throwaway project with a fake app whose `launch.sh` logs each start:
 
 1. First `verify up` starts the app.
-2. Edit a file under a `reloads` line, `verify up`: no new start, the `up:` line says kept.
+2. Edit a file under a `reloads` line, `verify up`: no new start, the `up:` line says no app restart.
 3. Edit a file outside every line, `verify up`: the app restarts.
 4. Kill the app, edit a file under a line, `verify up`: the app starts.
 5. Empty `reloads`, then no `reloads`: every `up` restarts, as today.
