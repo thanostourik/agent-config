@@ -54,8 +54,8 @@ app's name, such as `shop/src/`, the way `# touches:` lines name files there.
 - the run is already up and the copy runs in `dev` mode (lanes run the production build
   and never get it);
 - `reloads` has at least one line;
-- every file changed since the last successful `up` is under a line of `reloads`, or
-  inside the skill folder.
+- every file changed since the last successful `up` is under a line of `reloads`, or is
+  a recipe (`features/`).
 
 `launch.sh` gets one new rule: with `VERIFY_KEEP_APP=1`, and the app's process alive, it
 does not stop or start the app. Everything else in it runs as before: dependency
@@ -69,6 +69,28 @@ up: verify-1a2b3c (app kept: its dev server reloads the changed files)
 
 `doctor.sh` still runs after `launch.sh`, so a dev server stuck in an error state fails
 `up` the way it does today.
+
+### The generator knows the frameworks
+
+The agent does not guess what reloads. `references/lifecycle.md` gets a short table, and a
+row is added only after it ran on a real project, as for the entry-point list:
+
+| Dev command | `reloads` |
+| --- | --- |
+| `next dev` | the app's source folders (`app/`, `pages/`, `src/`, `public/`, whichever exist) |
+| `spring-boot:run`, `bootRun` | empty |
+
+For a dev command the table does not name, the agent lists the folders it believes reload
+and keeps only the ones that pass the proof below. A dev command that reloads only when a
+request arrives, or only after a compile step, gets an empty file: a job or a queue
+consumer would still run the old code.
+
+A single yes or no per framework is not enough, for two reasons:
+
+- A reloading dev server still needs a restart after some edits, such as a lockfile or an
+  env file. Listing folders makes those restart by default.
+- One repository can hold a reloading frontend next to a backend, a shared package or a
+  theme another service loads. Each folder gets its own answer.
 
 ### What the fingerprint cannot see
 
@@ -98,16 +120,18 @@ prove each line as above. `maintain-project-verification-skill` describes the it
   before `launch.sh`, set `VERIFY_KEEP_APP`, print the `up:` note.
 - `skills/create-project-verification-skill/SKILL.md`: the `launch.sh` rule, the `reloads`
   file, the `PROJECT.md` line, the lifecycle check.
-- `skills/create-project-verification-skill/references/lifecycle.md` and
-  `references/verify-skill.md`: what a second `up` does, and the ignored-file rule.
+- `skills/create-project-verification-skill/references/lifecycle.md`: what a second `up`
+  does, and the framework table.
+- `skills/create-project-verification-skill/references/verify-skill.md`: what a second
+  `up` does, and the ignored-file rule.
 - `skills/create-project-verification-skill/references/upgrade` and
   `skills/maintain-project-verification-skill/SKILL.md`: the upgrade item.
 - `docs/verification.md`: one sentence in the `up` row.
 
 ## Out of scope
 
-- JVM hot reload (Spring DevTools, Quarkus dev mode). A project can list folders for it
-  later if its check passes; the generator does not set it up.
+- Setting up hot reload where the developers' dev command has none, such as adding Spring
+  DevTools.
 - Changing when agents run `verify up`. They still run it after every code change.
 
 ## Verification
