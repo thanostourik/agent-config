@@ -17,7 +17,7 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 | `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. Also handles stacked PR branches with `gh stack`. |
 | `takeover` | Takes over a colleague's PR and works on it until it is ready for you to merge. It never merges. |
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
-| `squash-merge-pr` | *Manual.* Squash-merges the PR and cleans up its branches and worktree. If the base moved, it first rebases your PR with `modernize` and waits for its checks. After a conflict it stops so you can look at the result. |
+| `squash-merge-pr` | *Manual.* Squash-merges the PR and cleans up its branches and worktree. In a T3 thread with several PRs, the worktrees stay until the last one, which removes those of all the project's repositories. If the base moved, it first rebases your PR with `modernize` and waits for its checks. After a conflict it stops so you can look at the result. |
 
 ## Reviews
 

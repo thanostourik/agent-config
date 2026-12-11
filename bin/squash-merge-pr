@@ -1,8 +1,10 @@
 #!/bin/bash
-# squash-merge-pr [--resume] [PR number or URL]: squash merge the PR for the current branch
+# squash-merge-pr [--resume] [--keep-worktree] [PR number or URL]: squash merge the PR for the current branch
 # into its base branch, update the local base branch, point open PRs based on the PR's branch
 # at that base, and delete the PR's local and remote branches. In a linked worktree it
-# also removes that worktree. When the base has commits that the branch lacks, it first runs
+# also removes that worktree, or with --keep-worktree leaves it at the merged base. When T3
+# Code made the worktree for a project of several repositories, it removes the thread's
+# worktrees of the other repositories too, except those with unsaved work. When the base has commits that the branch lacks, it first runs
 # modernize on the branch, if the PR is the user's own.
 # Stops at the first failed command or unmet check, and says which step it was and whether
 # the PR was already merged. Exits with 10 when modernize hit conflicts, and with 11 when
@@ -42,12 +44,16 @@ finish() {
 trap finish EXIT
 
 resume=no
+keep=no
 min_checks=0
-if [ "${1:-}" = --resume ]; then
-  resume=yes
-  min_checks=1
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --resume) resume=yes min_checks=1 ;;
+    --keep-worktree) keep=yes ;;
+    *) die "unknown option $1" ;;
+  esac
   shift
-fi
+done
 
 field() {
   jq -r ".$1" <<< "$pr"
@@ -65,6 +71,37 @@ read_pr() {
       break
     fi
     sleep 2
+  done
+}
+
+# TourikOS tests a new worktree in the background. Tests that still run when the worktree is
+# removed write their reports, which leaves a folder that blocks creating the worktree again.
+# Holding their lock waits for them and keeps new ones from starting.
+remove_worktree() {
+  local lock
+  lock=$(git -C "$1" rev-parse --path-format=absolute --git-dir)/tourikos/check/runner.lock
+  if [ -e "$lock" ]; then
+    exec 9< "$lock"
+    flock --wait 300 9 || { echo "squash-merge-pr: $1 stays: its background tests still run" >&2; return 1; }
+  fi
+  git -C "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" worktree remove "$1"
+}
+
+# T3 Code keeps a thread's worktrees of a project with several repositories in one folder:
+# ~/.t3/worktrees/<project>/<thread>/<repository>. One level up, the folders of a project with
+# one repository belong to different threads.
+remove_thread_worktrees() {
+  local thread=${worktree%/*} other unsaved
+  [[ $thread == "$HOME"/.t3/worktrees/*/* && $thread != "$HOME"/.t3/worktrees/*/*/* ]] || return 0
+  for other in "$thread"/*/; do
+    other=${other%/}
+    [ -f "$other/.git" ] || continue
+    unsaved=$(git -C "$other" status --porcelain && git -C "$other" rev-list HEAD --not --remotes) || unsaved=unknown
+    if [ -n "$unsaved" ]; then
+      echo "The worktree $other stays: it has uncommitted or unpushed work."
+    elif remove_worktree "$other"; then
+      echo "The worktree $other is removed."
+    fi
   done
 }
 
@@ -136,7 +173,9 @@ checks=$(field statusCheckRollup | jq -r '(. // [])[]
      else "failed" end) + " \(.name // .context): \(.conclusion // .state // .status)"')
 ! grep -q '^failed ' <<< "$checks" || die $'checks are pending or failing:\n'"$checks"
 if [ -n "$checks" ] || [ "$(field 'statusCheckRollup | length')" -lt "$min_checks" ]; then
-  echo "squash-merge-pr: the checks are still running. When they finish, run: $0 --resume $url" >&2
+  again="$0 --resume"
+  [ "$keep" = no ] || again+=" --keep-worktree"
+  echo "squash-merge-pr: the checks are still running. When they finish, run: $again $url" >&2
   exit 11
 fi
 case $(field mergeStateStatus) in
@@ -214,9 +253,10 @@ for sha in "$remote_sha" "$local_sha"; do
 done
 [ -z "$remote_sha" ] || git push origin --delete "$branch"
 if [ "$linked" = yes ]; then
-  # Leave the worktree first: it is about to be deleted, and it holds the branch checked out.
+  # Free the branch, then leave the worktree: it may be about to be deleted.
+  git switch --detach "refs/heads/$base"
   cd "$common_dir/.."
-  git worktree remove "$worktree"
+  [ "$keep" = yes ] || remove_worktree "$worktree"
 fi
 # -D because squash merging leaves the branch's commits out of main's history.
 [ -z "$local_sha" ] || git branch -D "$branch"
@@ -225,14 +265,17 @@ step "verifying the result"
 [ -z "$(git ls-remote --heads origin "refs/heads/$branch")" ] || die "the remote branch $branch still exists"
 git rev-parse --verify --quiet "refs/heads/$branch" > /dev/null && die "the local branch $branch still exists"
 if [ "$linked" = yes ]; then
-  [ ! -e "$worktree" ] || die "the worktree $worktree still exists"
+  [ "$keep" = yes ] || [ ! -e "$worktree" ] || die "the worktree $worktree still exists"
 else
   [ "$(git branch --show-current)" = "$base" ] || die "the current branch is not $base"
   [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
 fi
 
 removed=
-[ "$linked" = no ] || removed=" The worktree $worktree is removed."
+if [ "$linked" = yes ]; then
+  removed=" The worktree $worktree is removed."
+  [ "$keep" = no ] || removed=" The worktree $worktree is kept."
+fi
 echo "Merged $url as $merge_commit. Local $base is up to date; $branch is deleted locally and on origin.$removed"
 if [ -n "$stack" ] && [ "$(jq '.size > .position' <<< "$stack")" = true ]; then
   echo "GitHub rebased the stacked PRs above it. The next squash-merge-pr run on one of them updates its local branch."
@@ -241,3 +284,6 @@ while read -r dependent dependent_branch; do
   [ -n "$dependent" ] || continue
   echo "PR #$dependent now targets $base. In the checkout of $dependent_branch, drop $branch's commits from it with: git fetch origin && git rebase --onto origin/$base $head && git push --force-with-lease"
 done <<< "$retargeted"
+if [ "$linked" = yes ] && [ "$keep" = no ]; then
+  remove_thread_worktrees
+fi
