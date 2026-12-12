@@ -23,8 +23,8 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 
 | Skill | What it does |
 |---|---|
-| `peer-review` | Independent read-only review. Modes: `peer review` (runs default fast reviewers in parallel), `peer review deep` (adds deep reviewers in the background while fast results report first), or named reviewers (`codex`, `claude`, `grok`, `cursor-grok`, `gemini`). |
-| `peer-review-loop` | Reviews your branch in rounds using `peer-review`'s fast and deep reviewers, tracks findings in a ledger, fixes real bugs, proves the result works, and checks that proof with a fresh reviewer. Re-running on the same branch reviews only new commits. |
+| `peer-review` | Runs the named reviewers or the configured defaults in parallel. Codex, Claude, Grok, Cursor Grok and Gemini report findings without editing the target. |
+| `peer-review-loop` | The main agent decides which findings to fix, verifies changes and repeats peer review as needed within the round budget. A fresh reviewer checks the evidence. Follow-up loops cover new commits. |
 | `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. |
 
 ## Planning and writing
@@ -62,6 +62,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 
 | Script | What it does |
 |---|---|
+| `peer-review` | Runs one local reviewer or prepares a delegated task. Prints the review directory under `.scratch/` first. See [setup](../SETUP.md#peer-review). |
 | `modernize` | Does every git and `gh` step of the rebase, and stops when a conflict needs resolving. Needs `git`, a logged-in `gh`, and `jq`; stacked PRs also need the `gh stack` extension. |
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
@@ -71,3 +72,21 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 | `jira-gate-proxy` | Lets `mcp-atlassian-start --gate` reach a Jira instance sitting behind Authentik. |
 | `guard-command` | Pre-command hook script that blocks irreversible system-wide destructive commands (Docker prunes, bulk Docker wipes, recursive `rm` on root/home/system directories, and raw disk writes), env dumps, and shell reads of `.env` and credential files. |
 | `guard-read` | Pre-read hook script that blocks file read and search tools from opening `.env`, private key, and credential files. |
+
+### Run a single peer review
+
+From the checkout, pass the model and effort explicitly. The skill supplies
+them from its configured defaults when an agent calls the script.
+
+```sh
+peer-review codex --model gpt-6.3-astra --effort high --base origin/main
+```
+
+Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of
+`--base <base>` for other targets. The command prints the review directory
+and report. A nonzero exit means the review needs attention. Inspect
+`run.log` and any partial report in that directory.
+
+For Gemini or a native Grok review in T3, add `--delegate`. Send the prepared
+task through the host and run `peer-review --check <directory>` afterward
+to compare HEAD and Git status with the starting values.

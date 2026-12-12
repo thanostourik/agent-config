@@ -3,7 +3,7 @@ import re
 
 from .common import ROOT
 from .jira import jira_servers
-from .skills import valid_skill_default
+from .skills import flatten_defaults
 
 
 ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
@@ -44,12 +44,7 @@ def load_config():
                 defaults = entry["defaults"]
                 if not isinstance(defaults, dict):
                     raise ValueError(f"configuration skills.{name}.defaults must be an object")
-                for key, value in defaults.items():
-                    if not valid_skill_default(value):
-                        raise ValueError(
-                            f"configuration skills.{name}.defaults.{key} must be a "
-                            "nonempty, single-line string without surrounding whitespace "
-                            "or {{ or }}, or a list of such strings")
+                entry["defaults"] = flatten_defaults(defaults, f"configuration skills.{name}.defaults")
     allow = data.get("allow", {})
     if not isinstance(allow, dict) or allow.keys() - {"restricted"}:
         raise ValueError("configuration allow must be an object whose only key is restricted")

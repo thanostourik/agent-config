@@ -40,7 +40,7 @@ mechanism in the spec leaks today's design to the designer.
 Mark behaviours that look accidental, such as a quirk callers may rely on, as
 open questions. Do not silently keep or drop them.
 
-Save the spec to `.plans/scratch/<branch>/depatch/spec.md`. The notes in that
+Save the spec to `.scratch/<branch>/depatch/spec.md`. The notes in that
 folder are the only files this skill writes.
 
 ## 2. Blind review

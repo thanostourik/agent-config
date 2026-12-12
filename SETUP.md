@@ -69,10 +69,11 @@ setup at the top of this section.
 
 ## Peer review
 
-`peer-review`'s `claude` reviewer runs in Claude Code's sandbox. On Linux it needs
-`bwrap` (package `bubblewrap`), `socat`, and `jq`. The `codex` reviewer needs `jq`
-to write its file permissions, and the `cursor-grok` reviewer to parse its report
-(Codex and Cursor bring their own sandboxes).
+Sync installs `peer-review` in `~/.local/bin/`. Put that directory on your
+`PATH`. Local reviews need Python 3, Git and the selected CLI installed and
+signed in (`codex`, `claude`, `cursor-agent` or `grok` newer than 1.0.66).
+On Linux the Claude sandbox also needs `bwrap` (package `bubblewrap`) and
+`socat`. Gemini requires Antigravity, either directly or through T3 Code.
 
 ## T3 Code Antigravity
 

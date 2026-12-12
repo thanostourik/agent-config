@@ -30,7 +30,7 @@ it.
 1. **Intent.** Read the PR's title, body, commits and full diff, its Jira
    issue, and any plan it adds in `.plans/`. Without a Jira issue, write 3 to
    5 checkable criteria from the PR body to
-   `.plans/scratch/<branch>/criteria.md`.
+   `.scratch/<branch>/criteria.md`.
 2. **Branch.** Check out the PR's own branch. You may commit, push, rebase,
    and force-push with `--force-with-lease` to it without asking.
 3. **Rebase** with `modernize` when the branch is behind its base. A rebase
