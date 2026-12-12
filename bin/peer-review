@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+
+def snapshot():
+    return {"repo": str(Path.cwd()), "head": git("rev-parse", "HEAD"),
+            "status": git("status", "--short", "-uall", "--", ".", ":(exclude).plans/scratch")}
+
+
+def check(directory):
+    before = json.loads((directory / "before.json").read_text())
+    after = snapshot()
+    if before != after:
+        (directory / "after.json").write_text(json.dumps(after, indent=2))
+        sys.exit(f"Git state changed during review. Compare before.json and after.json in {directory}")
+
+
+def task(args, before):
+    if args.prompt:
+        text = sys.stdin.read() if args.prompt == "-" else Path(args.prompt).read_text()
+        if not text.strip():
+            sys.exit("Provide a nonempty review prompt.")
+        return f"Run commands from {Path.cwd()}.\n{text}"
+    if args.provider in ("cursor-grok", "gemini"):
+        sys.exit(f"{args.provider} requires --prompt")
+    if args.commit is not None:
+        args.commit = git("rev-parse", "--verify", "--end-of-options", args.commit + "^{commit}")
+    if args.provider == "codex":
+        if args.commit:
+            return ["--commit", args.commit]
+        if args.base is not None:
+            return ["--base", args.base]
+        return ["--uncommitted"]
+
+    target = args.commit or ""
+    if args.base is not None:
+        default = subprocess.run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
+                                 capture_output=True, text=True).stdout.strip()
+        if not default or args.base != default:
+            sys.exit("Use --prompt for this base.")
+        target = git("branch", "--show-current")
+        if not target or target.startswith("-"):
+            sys.exit("Use --prompt for this checkout.")
+
+    if args.provider == "grok":
+        if args.uncommitted:
+            return "/review --local"
+        if args.base in ("origin/main", "origin/master"):
+            return f"/review --branch {target}"
+        sys.exit("Use --prompt for this Grok target.")
+    if args.uncommitted != bool(before["status"]):
+        sys.exit("Claude needs a clean tree for a committed target and changes for --uncommitted.")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.effort):
+        sys.exit("Invalid Claude effort.")
+    return f"/code-review {args.effort} {target}".rstrip()
+
+
+def codex(args, target, directory, log):
+    paths = [Path.cwd(), Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))]
+    files = {":root": "read", ":tmpdir": "write", "/tmp": "write", **{str(p): "read" for p in paths}}
+    permissions = ",".join(f'{json.dumps(k)}="{v}"' for k, v in files.items())
+    command = ["codex", "-C", str(Path.cwd()), "-c", "permissions.review.filesystem={" + permissions + "}",
+               "-c", 'default_permissions="review"', "-a", "never", "exec", "-m", args.model,
+               "-c", "model_reasoning_effort=" + json.dumps(args.effort), "-o", directory / "report.md"]
+    if args.prompt:
+        command.append("-")
+    else:
+        command.extend(["-c", "review_model=" + json.dumps(args.model), "review", *target])
+    with (directory / "prompt.md").open() if args.prompt else open(os.devnull) as source:
+        with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace") as process:
+            verified = False
+            for line in process.stdout:
+                log.write(line)
+                if not verified and line.strip().startswith("sandbox:"):
+                    if not line.split(":", 1)[1].strip().startswith("custom permissions"):
+                        process.kill()
+                        sys.exit("Codex overrode the review permissions. See run.log.")
+                    verified = True
+            if process.wait():
+                sys.exit(f"Codex exited with {process.returncode}. See run.log.")
+            if not verified:
+                sys.exit("Missing Codex sandbox confirmation. See run.log.")
+
+
+def run(args, target, directory, log):
+    if args.provider == "codex":
+        return codex(args, target, directory, log)
+    model = ["--model", args.model, "--effort", args.effort]
+    if args.provider == "grok":
+        version = subprocess.check_output(["grok", "--version"], text=True)
+        match = re.search(r"(\d+)\.(\d+)\.(\d+)", version)
+        if not match or tuple(map(int, match.groups())) <= (1, 0, 66):
+            sys.exit("Grok newer than 1.0.66 is required.")
+        command = ["grok", "--cwd", str(Path.cwd()), *model, "--sandbox", "read-only",
+                   "--always-approve", "--disable-web-search", "--output-format", "plain", "-p", target]
+        with (directory / "report.md").open("w") as report:
+            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=report, stderr=log, check=True)
+        return
+
+    with tempfile.TemporaryDirectory() as workspace, (directory / "result.json").open("w") as output:
+        if args.provider == "claude":
+            git_dir = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+            settings = {"sandbox": {"enabled": True, "failIfUnavailable": True,
+                        "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+                        "filesystem": {"denyWrite": [str(Path.cwd()), git_dir]}}}
+            command = ["claude", "-p", *model, "--allowedTools", "Read,Glob,Grep",
+                       "--settings", json.dumps(settings), "--permission-mode", "dontAsk",
+                       "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", target]
+        else:
+            config = directory / "cursor-config"
+            config.mkdir()
+            os.environ["CURSOR_CONFIG_DIR"] = str(config)
+            (config / "cli-config.json").write_text(json.dumps({
+                "version": 1, "editor": {"vimMode": False}, "approvalMode": "allowlist",
+                "permissions": {"allow": ["Read(**)"], "deny": ["Write(**)"]}}))
+            command = ["cursor-agent", "-p", "--trust", "--sandbox", "enabled", "--workspace",
+                       workspace, "--model", f"{args.model}-{args.effort}", "--output-format", "json", target]
+        subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output, stderr=log, check=True)
+
+    read_result(directory)
+
+
+def read_result(directory):
+    result = json.loads((directory / "result.json").read_text())
+    if not isinstance(result, dict) or result.get("is_error") or not isinstance(result.get("result"), str):
+        sys.exit("Incomplete review. See result.json.")
+    (directory / "report.md").write_text(result["result"])
+    if result.get("num_turns") == 0:
+        sys.exit(f"Review did not start: {result['result']}")
+    if result.get("permission_denials"):
+        sys.exit(f"Review incomplete. Permission denials: {result['permission_denials']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run one read-only review from a Git checkout.")
+    parser.add_argument("provider", choices=["codex", "claude", "grok", "cursor-grok", "gemini"], nargs="?")
+    parser.add_argument("--model")
+    parser.add_argument("--effort")
+    parser.add_argument("--delegate", action="store_true", help="Prepare a task for the caller to send")
+    targets = parser.add_mutually_exclusive_group(required=True)
+    targets.add_argument("--uncommitted", action="store_true")
+    targets.add_argument("--base")
+    targets.add_argument("--commit")
+    targets.add_argument("--prompt", metavar="FILE", help="Read a custom prompt from FILE or - for stdin")
+    targets.add_argument("--check", type=Path, metavar="DIR", help="Check Git after a delegated review")
+    args = parser.parse_args()
+    if args.prompt is not None and args.prompt != "-":
+        args.prompt = Path(args.prompt).resolve()
+    directory = args.check.resolve() if args.check else None
+    os.chdir(git("rev-parse", "--show-toplevel"))
+    if directory:
+        return check(directory)
+    if not args.provider or not args.model or not args.effort:
+        parser.error("provide a reviewer, --model and --effort")
+    if args.provider == "gemini" and not args.delegate:
+        parser.error("Gemini requires --delegate")
+    if args.delegate and not (args.provider == "gemini" or (args.provider == "grok" and not args.prompt)):
+        parser.error("only Gemini and native Grok reviews support --delegate")
+
+    before = snapshot()
+    target = task(args, before)
+    scratch = Path.cwd() / ".plans/scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix=args.provider + "-", dir=scratch))
+    print(directory, flush=True)
+    (directory / "before.json").write_text(json.dumps(before, indent=2))
+    if isinstance(target, str):
+        (directory / "prompt.md").write_text(target)
+    if args.delegate:
+        print(target)
+        return
+    try:
+        with (directory / "run.log").open("w", buffering=1) as log:
+            run(args, target, directory, log)
+    finally:
+        check(directory)
+    report = (directory / "report.md").read_text()
+    if not report.strip():
+        sys.exit("Empty review. See run.log.")
+    print(report)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"{error.cmd[0]} exited with {error.returncode}.")
+    except (OSError, json.JSONDecodeError) as error:
+        sys.exit(str(error))
