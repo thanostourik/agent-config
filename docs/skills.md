@@ -79,7 +79,7 @@ From the checkout, pass the model and effort explicitly. The skill supplies
 them from its configured defaults when an agent calls the script.
 
 ```sh
-peer-review codex --model gpt-6.2-sol --effort high --base origin/main
+peer-review codex --model gpt-6.3-astra --effort high --base origin/main
 ```
 
 Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of

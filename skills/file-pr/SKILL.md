@@ -96,7 +96,7 @@ If only Claude reviews a follow-up, increase only Claude's count.
 For example, if Codex and Gemini each completed three rounds and Claude
 completed one follow-up round, write:
 
-> Reviewed by GPT-6.2 Sol through Codex (3 rounds), Gemini 4 Neon through Antigravity (3 rounds) and Claude Sonnet 5.5 through Claude Code (1 round).
+> Reviewed by GPT-6.3 Astra through Codex (3 rounds), Gemini 4 Neon through Antigravity (3 rounds) and Claude Sonnet 5.5 through Claude Code (1 round).
 
 The `Filed by` line always comes last.
 
