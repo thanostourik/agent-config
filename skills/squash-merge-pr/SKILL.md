@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # Squash merge PRs
 
-Merge **every open PR in this thread across all repositories**. Only limit
-the merge to specific PRs if the user names them in this invocation.
-
 Run only when the user explicitly invokes this skill. A general request to
 merge a PR does not count.
+
+Merge **every open PR in this thread across all repositories**. Only limit
+the merge to specific PRs if the user names them in this invocation.
 
 Invocation authorizes you to do the following without further confirmation:
 
