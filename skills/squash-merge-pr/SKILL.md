@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # Squash merge PRs
 
+Merge **every open PR in this thread across all repositories**. Only limit
+the merge to specific PRs if the user names them in this invocation.
+
 Run only when the user explicitly invokes this skill. A general request to
 merge a PR does not count.
 
@@ -18,20 +21,24 @@ Invocation authorizes you to do the following without further confirmation:
 - Delete the merged branch locally and on the remote.
 - Remove the thread's worktrees when no PR in the thread remains open.
 
-## 1. List the PRs
+## 1. Find and order the thread's PRs
 
-Find all open PRs linked to this thread across all repositories
-(`list_thread_pull_requests` in T3 Code). Include any others you opened or
-took over in this conversation. Keep the full list for cleanup.
+In T3 Code, call `list_thread_pull_requests` and follow `nextCursor` until
+you have every page. In other tools, use the thread's PR list if available.
+Include any PRs you opened or took over in this conversation, even if they
+aren't linked. Check which PRs are still open. Keep the full list for cleanup.
 
-If the user named PRs, merge only those. Otherwise, merge every PR on the
-list. If the list is empty and the user named none, use the current branch's PR.
+The current checkout does not limit the merge. Fall back to the current
+branch's PR only if you found no open thread PRs and the invocation names none.
 
-Merge stacks from the bottom up. If one PR depends on another, merge the
-dependency first. If only deployment order matters, merge both and report
-which to deploy first.
+Merge stacks from the bottom up, using T3 Code's stack order when available.
+Merge dependencies first, even across repositories. If only deployment
+order matters, merge both and report which to deploy first.
 
 ## 2. Merge one PR at a time
+
+Repeat this step for every selected PR in order. The script handles one PR
+per run and calls `modernize` when your branch needs a rebase.
 
 Find the checkout of each PR's branch with `git worktree list`. If the branch
 isn't checked out, switch to it in one of the thread's worktrees for that
