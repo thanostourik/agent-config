@@ -1,6 +1,6 @@
 ---
 name: peer-review-loop
-description: Use for a peer review loop or to review, fix and verify your own branch or a PR you took over before handoff.
+description: Use when the user asks for a peer review loop or wants changes reviewed, fixed and verified.
 ---
 
 # Peer review loop

@@ -1,6 +1,6 @@
 ---
 name: peer-review
-description: Use for a read-only peer review or a review by Codex, Claude, Grok, Cursor Grok or Gemini. Use peer-review-loop for repeated reviews and fixes.
+description: Use when the user asks for a peer review or a review by Codex, Claude, Grok, Cursor Grok or Gemini.
 ---
 
 # Peer review
