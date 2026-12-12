@@ -40,6 +40,8 @@ Two things to keep as they are:
 - `bin/<name>`: a script that hooks or skills call. Sync installs it into
   `~/.local/bin/`, executable. `modernize` and `squash-merge-pr` need `git`, a logged-in `gh`, and `jq`,
   and `squash-merge-pr` calls `modernize` from its own folder.
+  `peer-review` prepares one review, runs a local CLI or prints a task for
+  the caller to delegate, and checks Git state. It needs Python and Git.
   `usage-report` reads the Codex and Claude Code session logs and prints what
   each session and its subagents cost in tokens. It needs only Python.
   `verify-time` reads the Claude Code session logs and prints where the time

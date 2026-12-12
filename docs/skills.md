@@ -62,6 +62,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 
 | Script | What it does |
 |---|---|
+| `peer-review` | Runs one local reviewer or prepares a delegated task. Prints the review directory under `.plans/scratch/` first. See [setup](../SETUP.md#peer-review). |
 | `modernize` | Does every git and `gh` step of the rebase, and stops when a conflict needs resolving. Needs `git`, a logged-in `gh`, and `jq`; stacked PRs also need the `gh stack` extension. |
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
@@ -71,3 +72,21 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 | `jira-gate-proxy` | Lets `mcp-atlassian-start --gate` reach a Jira instance sitting behind Authentik. |
 | `guard-command` | Pre-command hook script that blocks irreversible system-wide destructive commands (Docker prunes, bulk Docker wipes, recursive `rm` on root/home/system directories, and raw disk writes), env dumps, and shell reads of `.env` and credential files. |
 | `guard-read` | Pre-read hook script that blocks file read and search tools from opening `.env`, private key, and credential files. |
+
+### Run a single peer review
+
+From the checkout, pass the model and effort explicitly. The skill supplies
+them from its configured defaults when an agent calls the script.
+
+```sh
+peer-review codex --model gpt-6.2-sol --effort high --base origin/main
+```
+
+Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of
+`--base <base>` for other targets. The command prints the review directory
+and report. A nonzero exit means the review needs attention. Inspect
+`run.log` and any partial report in that directory.
+
+For Gemini or a native Grok review in T3, add `--delegate`. Send the prepared
+task through the host and run `peer-review --check <directory>` afterward
+to compare HEAD and Git status with the starting values.

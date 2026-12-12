@@ -19,47 +19,72 @@ These rules apply to all reviewers. Include them in every custom prompt.
 Use only the reviewers the user names. Otherwise use `{{defaults.reviewers}}`
 (`none` means an empty list). If the list is empty, report it and stop.
 
-Read only the selected references. Use the user's model and effort when
-specified, otherwise use the reference defaults.
+Use the user's model and effort when specified. Otherwise use these defaults.
 
-- [Codex](references/codex.md) (`codex`)
-- [Claude](references/claude.md) (`claude`)
-- [Grok](references/grok.md) (`grok`)
-- [Cursor Grok](references/cursor-grok.md) (`cursor-grok`)
-- [Gemini](references/gemini.md) (`gemini` through Antigravity)
+| Reviewer | Model | Effort | How to run |
+| --- | --- | --- | --- |
+| `codex` | `{{defaults.providers.codex.model}}` | `{{defaults.providers.codex.effort}}` | CLI, including in T3 |
+| `claude` | `{{defaults.providers.claude.model}}` | `{{defaults.providers.claude.effort}}` | CLI, including in T3 |
+| `cursor-grok` | `{{defaults.providers.cursor-grok.model}}` | `{{defaults.providers.cursor-grok.effort}}` | CLI with a custom prompt |
+| `grok` | `{{defaults.providers.grok.model}}` | `{{defaults.providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
+| `gemini` | `{{defaults.providers.gemini.model}}` | `{{defaults.providers.gemini.effort}}` | Antigravity with a custom prompt |
 
-## Prepare the target
+## Run one review
 
-Record `git rev-parse HEAD` and `git status --short`. Identify the exact diff,
-commit, plan or files requested. Exclude unrelated changes and review artifacts.
-Use a custom prompt if a native command would review the wrong scope.
+From the checkout, pass the selected settings and one target.
 
-For each run, set `REVIEW_REPO` to the absolute repository path, `REVIEW_MODEL`
-and `REVIEW_EFFORT` to the chosen settings, and `REVIEW_DIR` to a new absolute
-directory under `.plans/scratch/`.
+```text
+peer-review <reviewer> --model <model> --effort <effort> <target>
+```
 
-For custom prompts, write `$REVIEW_DIR/prompt.md` with the repository path,
-instructions to work there, the exact command or paths to inspect and any
-question or requirements the caller supplies. For blind reviews omit author
-context.
-Ask for concrete failures with file, line, impact and evidence, or an explicit
-clean result. For plans, ask about feasibility and missing decisions.
-For evidence checks, use the caller’s question and verdict format instead.
+Exclude unrelated changes and review artifacts.
 
-## Run and report
+- `--uncommitted` for all local changes.
+- `--base <base>` for the current branch against its base.
+- `--commit <sha>` for a single commit.
+- `--prompt <file>` or `--prompt -` (stdin) for plans, selected files, questions
+  or any scope the native command cannot cover.
 
-Start all selected reviewers in parallel. Wait for all before assessing
-findings. Run CLI commands in resumable sessions without a time limit.
-Keep the session IDs. Use completion notifications when available,
-otherwise check with short waits. Investigate
-suspected hangs through logs and process state. Silence alone proves nothing.
+For a custom prompt, give the exact paths or Git command, such as
+`git diff <base>...HEAD`, and the caller's question. Keep blind reviews free
+of author context. Ask for concrete failures with file, line, impact and
+evidence, or an explicit clean result. For plans ask about feasibility and
+missing decisions. For evidence checks use the caller's verdict format.
 
-Check each exit status or delegate result and the reference's result checks.
-Report failures and partial results separately. Never count an incomplete
-review as clean, silently substitute a reviewer or weaken its sandbox.
+## Delegated reviews
 
-Check Git status and HEAD again. Report unexpected changes and leave them alone.
-Return findings with reviewer names, models, effort and any gaps. In a loop,
-leave assessment to the main agent running the loop. For standalone reviews,
-verify findings against the source, combine duplicates, and distinguish
-confirmed problems from unresolved concerns and disagreements.
+Add `--delegate` to prepare a task without starting a CLI. The first output
+line is the review directory. Send the contents of its `prompt.md` unchanged.
+
+In T3 confirm the selected provider, model and effort in
+`orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
+the selected model in `target`.
+
+- **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
+  Omit `role` so the slash command stays first. Fall back to the CLI only if
+  the host permits it. Use a CLI prompt for commits and non-default bases.
+- **Gemini** uses `providerInstanceId: "antigravity"` and
+  `options: {thought_level: <effort>}` with `role: "review"`. Outside T3 use
+  a fresh native reviewer inside Antigravity with matching settings.
+  Otherwise report Gemini unavailable.
+
+After each delegate finishes run `peer-review --check <directory>`.
+Report unexpected changes and leave them alone.
+
+## Coordinate and report
+
+Start all selected reviewers in parallel. Run CLI jobs in resumable sessions
+without a time limit. Keep their IDs and follow completion notifications.
+Without notifications, check status with short waits. Investigate suspected hangs
+through logs and process state. Silence alone proves nothing.
+
+Wait for all reviewers. Read each delegate result or CLI report and any full
+findings file it names. The CLI prints its directory first and saves
+`report.md` and `run.log` there. Treat failures, partial results and reports
+that show no inspection of the target as incomplete. Never silently change
+reviewer, model, effort or permissions.
+
+Report the target, reviewers, models, effort and gaps. In a loop return the
+findings to the main agent for assessment. For standalone reviews verify
+findings against the source, combine duplicates and distinguish confirmed
+problems from unresolved concerns and disagreements.
