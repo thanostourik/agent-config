@@ -18,14 +18,18 @@
     "peer-review": {
       "enabled": true,
       "defaults": {
-        "reviewers": ["codex", "gemini"],
+        "reviewers": ["claude", "gemini"],
         "providers": {
+          "claude": {
+            "model": "claude-sonnet-5-5",
+            "effort": "high"
+          },
           "codex": {
             "model": "gpt-6.3-astra",
             "effort": "high"
           },
-          "claude": {
-            "model": "claude-sonnet-5-5",
+          "gemini": {
+            "model": "gemini-4-neon",
             "effort": "high"
           },
           "grok": {
@@ -34,10 +38,6 @@
           },
           "cursor-grok": {
             "model": "grok-4.7",
-            "effort": "high"
-          },
-          "gemini": {
-            "model": "gemini-4-neon",
             "effort": "high"
           }
         }
