@@ -62,7 +62,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 
 | Script | What it does |
 |---|---|
-| `peer-review` | Runs one local reviewer or prepares a delegated task. Prints the review directory under `.plans/scratch/` first. See [setup](../SETUP.md#peer-review). |
+| `peer-review` | Runs one local reviewer or prepares a delegated task. Prints the review directory under `.scratch/` first. See [setup](../SETUP.md#peer-review). |
 | `modernize` | Does every git and `gh` step of the rebase, and stops when a conflict needs resolving. Needs `git`, a logged-in `gh`, and `jq`; stacked PRs also need the `gh stack` extension. |
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |

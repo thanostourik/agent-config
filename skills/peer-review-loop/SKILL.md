@@ -12,7 +12,7 @@ to the caller.
 ## Set up
 
 Review the branch against the PR base, or `origin/main` without a PR.
-Keep a ledger at `.plans/scratch/<branch>/review-ledger.md`. Start a section
+Keep a ledger at `.scratch/<branch>/review-ledger.md`. Start a section
 for each loop with the target. For a follow-up, use the previous loop's last
 reviewed commit as the base if it is still on the branch. Otherwise review the
 whole branch. An explicit user target takes precedence. Record the starting
@@ -64,11 +64,11 @@ reviewers actually inspected in the ledger.
 
 Run the project's verification process on the final commit. Save screenshots,
 transcripts and command output with exit codes in
-`.plans/scratch/<branch>/proof/`.
+`.scratch/<branch>/proof/`.
 
 Use peer-review's custom prompt with a fresh instance of the first active
 reviewer. Give it only the original ticket or user request verbatim (or
-`.plans/scratch/<branch>/criteria.md` if neither exists), raw evidence paths
+`.scratch/<branch>/criteria.md` if neither exists), raw evidence paths
 and this question:
 
 > For each criterion, does the evidence show it working? Answer "shown",

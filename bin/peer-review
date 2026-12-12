@@ -15,7 +15,7 @@ def git(*args):
 
 def snapshot():
     return {"repo": str(Path.cwd()), "head": git("rev-parse", "HEAD"),
-            "status": git("status", "--short", "-uall", "--", ".", ":(exclude).plans/scratch")}
+            "status": git("status", "--short", "-uall", "--", ".", ":(exclude).scratch")}
 
 
 def check(directory):
@@ -171,9 +171,17 @@ def main():
 
     before = snapshot()
     target = task(args, before)
-    scratch = Path.cwd() / ".plans/scratch"
-    scratch.mkdir(parents=True, exist_ok=True)
+    scratch = Path.cwd() / ".scratch"
+    scratch.mkdir(exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=args.provider + "-", dir=scratch))
+    probe = directory / "before.json"
+    if subprocess.run(["git", "check-ignore", "-q", probe]).returncode == 1:
+        try:
+            with (scratch / ".gitignore").open("x") as ignore:
+                ignore.write("*\n")
+        except FileExistsError:
+            if subprocess.run(["git", "check-ignore", "-q", probe]).returncode:
+                sys.exit("Existing .scratch/.gitignore leaves review files visible to Git.")
     print(directory, flush=True)
     (directory / "before.json").write_text(json.dumps(before, indent=2))
     if isinstance(target, str):
