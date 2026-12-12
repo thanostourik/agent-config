@@ -11,12 +11,13 @@ the work until the PR is ready for me to merge. Never merge it."
 ## What this mode allows
 
 On top of the active instructions, you may rebase your own branch onto its
-base without asking again.
+base and apply the simplifications in step 4 without asking again.
 
 ## Stay active
 
-Stay active from step 1 to step 6 without ending your turn. Nobody will prompt
-you again, so ending the turn early stops the work.
+Keep working through step 6 without waiting for another prompt. When waiting
+for PR checks, end the turn only if the harness has registered a watch that
+will resume the work automatically.
 
 ## Steps
 
@@ -30,12 +31,20 @@ you again, so ending the turn early stops the work.
    to `.scratch/<branch>/criteria.md`.
 2. **Implement** the smallest change that meets the intent.
 3. **Verify** as "How to verify" below says.
-4. **Review.** Run the `peer-review-loop` skill on the PR. Then update the PR with
-   `file-pr`, so its description gets the `Reviewed by` line. If the loop made
-   fixes in two or more rounds, run the `depatch` skill on the branch. Do not
-   act on its result or stop to ask about it: it goes into the report.
+4. **Review.** Run `peer-review-loop` on the PR. If it made fixes in two or
+   more rounds, run `depatch` once on the branch. Skip its closing question.
+   - Apply recommendations that clearly simplify the code while preserving
+     behavior, scope and the user's design decisions.
+   - Leave debatable changes and trade-offs for the report. Do not stop to ask.
+   - If you changed the code, run `peer-review-loop` again to review and
+     verify the result. Do not repeat `depatch`.
+
+   Update the PR with `file-pr` after the last review loop.
 5. **Ready gate.** All of this must hold on the latest commit:
    - Every intended behavior has proof.
+   - If the PR has relevant CI checks, they have passed. Investigate failures,
+     fix those caused by this change and report unrelated failures separately.
+     If there are no relevant checks, move on.
    - Every review finding is fixed, declined with a written reason, or
      recorded as `out of scope` by `peer-review-loop`.
    - The PR has no conflicts with its base. If it has, rebase with the
@@ -45,14 +54,15 @@ you again, so ending the turn early stops the work.
 6. **Report:**
    - the PR link, and whether it is still a draft
    - the proof
-   - every decision you made alone
+   - decisions and assumptions that affected the result
    - the declined findings, with reasons
    - follow-ups: the out-of-scope findings
-   - the `depatch` verdict and findings, when it ran
+   - when `depatch` ran, its verdict, what you applied and what you left open
 
 ## How to verify
 
-First find out how this project lets an agent run the app:
+Run the project's relevant checks. If you can prove the change without
+launching the app, continue to review. Otherwise find out how to run it safely:
 
 - **A `verify-<app>` skill** in `.agents/skills/` or `.claude/skills/`. Its
   Isolation section says `Isolation level: full | shared | checks-only`.
@@ -69,7 +79,7 @@ First find out how this project lets an agent run the app:
   run `local-stack/stack destroy --name <branch>`.
 - **Neither:** there is no isolated way to run the app. Never start the
   project's normal dev setup: it can touch the developer's running app, data,
-  or ports. Run the tests, lint, and type checks, then ask. Suggest
+  or ports. Ask how to proceed. Suggest
   `/create-project-local-stack` in the question.
 
 Before a launch, check only that Docker works (`docker compose version`), then
@@ -82,11 +92,11 @@ Never fall back to a shared instance or the developer's default stack.
 Ask only when you are blocked:
 
 - the change cannot be proven
-- the project has no isolated way to run the app
+- proof requires running the app and the project has no isolated way to do it
 - a launch fails, or the Doctor check refuses
 - the ready gate cannot pass
-- the next step is destructive, reaches outside the repository, or touches
-  other branches
+- the next step is destructive, touches other branches, or changes an
+  external system beyond the authorized workflow
 - the goal is ambiguous in a way that changes the result
 - another PR makes this one obsolete
 
@@ -94,7 +104,7 @@ Ask through the harness's question tool, so the thread shows that it is
 waiting. Put all the context into the question, and list the options with your
 recommendation first.
 
-Decide everything else alone, and list those decisions in the report.
+Decide everything else alone.
 
 If there is no question tool, or no answer comes back, leave the PR open and
 start your final message with the question.
