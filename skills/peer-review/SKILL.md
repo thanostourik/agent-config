@@ -78,7 +78,7 @@ without a time limit. Keep their IDs and follow completion notifications.
 Without notifications, check status with short waits. Investigate suspected hangs
 through logs and process state. Silence alone proves nothing.
 
-Wait for all reviewers. Read each delegate result or CLI report and any full
+Read each delegate result or CLI report and any full
 findings file it names. The CLI prints its directory first and saves
 `report.md` and `run.log` there. Treat failures, partial results and reports
 that show no inspection of the target as incomplete. Never silently change

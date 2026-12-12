@@ -80,7 +80,7 @@ fix it, run another round if budget remains and verify again.
 ## Report
 
 Summarize the target, follow-up status, diff size before and after, each
-round's commit and result, and why you stopped. Name reviewers, models, tools,
-failures and replacements. List fixes, declines with reasons, out-of-scope
-issues, unresolved findings, fixes made after the last review and each
-criterion's evidence verdict.
+round's commit and result, and why you stopped. For each reviewer, give the model,
+tool and number of rounds they completed in this loop. Note failures and
+replacements. List fixes, declines with reasons, out-of-scope issues, unresolved
+findings, fixes made after the last review and each criterion's evidence verdict.
