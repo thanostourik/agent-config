@@ -192,8 +192,9 @@ unsupported syntax stop sync before any write.
 
 To make a value in skill Markdown configurable, write `{{defaults.<name>}}`
 and declare its shipped value in `config.defaults.json` under
-`skills.<skill>.defaults.<name>`. Sync replaces the marker with the merged
-value. A value is a single-line string or a list of them. A list renders as
+`skills.<skill>.defaults.<name>`. Use dots to follow nested objects. For example,
+`{{defaults.providers.codex.model}}` reads `model` under `providers.codex`.
+Sync replaces the marker with the merged value. A value is a single-line string or a list of them. A list renders as
 its items joined with `, `: `["codex-review", "grok-review"]` becomes
 `codex-review, grok-review`. An empty list renders as `none`, so the skill
 must say what `none` means. A list in `config.json` replaces the whole

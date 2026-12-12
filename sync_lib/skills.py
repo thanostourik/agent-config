@@ -4,7 +4,9 @@ from .common import SKILL_DESTINATIONS, TOOLS, parse_harness
 from .jira import foblet_urls
 
 
-SKILL_DEFAULT = re.compile(r"\{\{defaults\.([a-z][a-z0-9_]*)\}\}")
+DEFAULT_KEY = r"[a-z][a-z0-9_-]*"
+DEFAULT_PATH = rf"{DEFAULT_KEY}(?:\.{DEFAULT_KEY})*"
+SKILL_DEFAULT = re.compile(r"\{\{defaults\.(" + DEFAULT_PATH + r")\}\}")
 
 
 ALLOW_RESTRICTED = "{{allow.restricted}}"
@@ -17,6 +19,24 @@ def valid_skill_default(value):
     return all(isinstance(item, str) and bool(item.strip()) and item == item.strip()
                and len(item.splitlines()) == 1 and "{{" not in item and "}}" not in item
                for item in (value if isinstance(value, list) else [value]))
+
+
+def flatten_defaults(defaults, path):
+    values = {}
+    for key, value in defaults.items():
+        name = f"{path}.{key}"
+        if not re.fullmatch(DEFAULT_KEY, key):
+            raise ValueError(f"invalid default key in {name}")
+        if isinstance(value, dict) and value:
+            for child, item in flatten_defaults(value, name).items():
+                values[f"{key}.{child}"] = item
+        elif valid_skill_default(value):
+            values[key] = value
+        else:
+            raise ValueError(f"{name} must be a nonempty object, a nonempty single-line "
+                             "string without surrounding whitespace or {{ or }}, "
+                             "or a list of such strings")
+    return values
 
 
 def render_skill_default(value):
