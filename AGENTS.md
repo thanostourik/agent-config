@@ -40,6 +40,8 @@ Two things to keep as they are:
 - `bin/<name>`: a script that hooks or skills call. Sync installs it into
   `~/.local/bin/`, executable. `modernize` and `squash-merge-pr` need `git`, a logged-in `gh`, and `jq`,
   and `squash-merge-pr` calls `modernize` from its own folder.
+  `peer-review` prepares one review, runs a local CLI or prints a task for
+  the caller to delegate, and checks Git state. It needs Python and Git.
   `usage-report` reads the Codex and Claude Code session logs and prints what
   each session and its subagents cost in tokens. It needs only Python.
   `verify-time` reads the Claude Code session logs and prints where the time
@@ -192,8 +194,9 @@ unsupported syntax stop sync before any write.
 
 To make a value in skill Markdown configurable, write `{{defaults.<name>}}`
 and declare its shipped value in `config.defaults.json` under
-`skills.<skill>.defaults.<name>`. Sync replaces the marker with the merged
-value. A value is a single-line string or a list of them. A list renders as
+`skills.<skill>.defaults.<name>`. Use dots to follow nested objects. For example,
+`{{defaults.providers.codex.model}}` reads `model` under `providers.codex`.
+Sync replaces the marker with the merged value. A value is a single-line string or a list of them. A list renders as
 its items joined with `, `: `["codex-review", "grok-review"]` becomes
 `codex-review, grok-review`. An empty list renders as `none`, so the skill
 must say what `none` means. A list in `config.json` replaces the whole

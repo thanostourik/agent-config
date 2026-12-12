@@ -42,10 +42,38 @@ lists, models, effort levels, and default Jira assignee). Copy the key you want 
 `config.json` and give it a new value. A list replaces the whole shipped list.
 
 ```json
-{ "skills": { "peer-review": { "defaults": { "codex_model": "<model id>" } } } }
+{
+  "skills": {
+    "peer-review": {
+      "defaults": {
+        "reviewers": ["codex", "gemini"],
+        "providers": {
+          "codex": { "model": "<model id>" }
+        }
+      }
+    },
+    "peer-review-loop": {
+      "defaults": {
+        "round_budget": "3",
+        "extended_round_budget": "5",
+        "fallback_reviewers": ["claude"]
+      }
+    }
+  }
+}
 ```
 
-These are only defaults. A model or effort you name in a request always wins.
+Both skills use the same `reviewers` list. All selected reviewers run in parallel.
+The example changes only Codex's model and keeps its shipped effort. An explicit
+request takes precedence. The loop can stop after one clean round. It extends
+the budget for serious security, data loss or state management bugs and uses
+fallbacks only if no reviewer remains.
+
+When migrating overrides, move each `codex_model` or `codex_effort` value to
+`providers.codex.model` or `providers.codex.effort` as nested objects. Do the
+same for the other providers, using `cursor-grok` for `cursor_grok`. Rename
+`rounds` and `max_rounds` to `round_budget` and `extended_round_budget`.
+Remove `deep_reviewers`. To run Grok once, request `peer review grok` separately.
 
 ### Jira
 

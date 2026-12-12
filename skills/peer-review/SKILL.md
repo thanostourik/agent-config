@@ -1,112 +1,90 @@
 ---
 name: peer-review
-description: Use when the user asks for a "peer review", a "deep" peer review, or a review by or with Codex, Claude, Grok, Cursor Grok, or Gemini (for example "codex review" or "review with gemini").
+description: Use when the user asks for a peer review or a review by Codex, Claude, Grok, Cursor Grok or Gemini.
 ---
 
 # Peer review
 
-Run an independent, read-only review with one or more external reviewers. Do
-not post findings, edit the reviewed files, or let reviewers delegate again.
+Run one independent review per selected reviewer. Only the main agent
+decides which findings to accept and implements fixes. Standalone reviews
+end with a report.
 
-## Reviewers
+These rules apply to all reviewers. Include them in every custom prompt.
 
-Default reviewer lists (`none` means an empty list):
+> Keep the review read-only. Report findings and evidence only to the caller.
+> Never start another `peer-review` or `peer-review-loop`.
 
-- **Fast reviewers (`reviewers`):** `{{defaults.reviewers}}`
-- **Deep reviewers (`deep_reviewers`):** `{{defaults.deep_reviewers}}`
+## Choose reviewers
 
-Choose which reviewers to run based on the request:
+Use only the reviewers the user names. Otherwise use `{{defaults.reviewers}}`
+(`none` means an empty list). If the list is empty, report it and stop.
 
-- **`peer review` (default):** run `reviewers` in parallel.
-- **`peer review deep`:** run `reviewers` and `deep_reviewers` in parallel
-  (deduplicated).
-- **Named reviewer(s)** (for example `peer review codex` or `review with codex
-  and claude`): run only the named reviewer(s), ignoring the defaults.
+Use the user's model and effort when specified. Otherwise use these defaults.
 
-If no reviewers are selected, tell the user and stop. Read only the reference
-file(s) for the reviewer(s) you will run:
+| Reviewer | Model | Effort | How to run |
+| --- | --- | --- | --- |
+| `codex` | `{{defaults.providers.codex.model}}` | `{{defaults.providers.codex.effort}}` | CLI, including in T3 |
+| `claude` | `{{defaults.providers.claude.model}}` | `{{defaults.providers.claude.effort}}` | CLI, including in T3 |
+| `cursor-grok` | `{{defaults.providers.cursor-grok.model}}` | `{{defaults.providers.cursor-grok.effort}}` | CLI with a custom prompt |
+| `grok` | `{{defaults.providers.grok.model}}` | `{{defaults.providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
+| `gemini` | `{{defaults.providers.gemini.model}}` | `{{defaults.providers.gemini.effort}}` | Antigravity with a custom prompt |
 
-- `codex`: [references/codex.md](references/codex.md)
-- `claude`: [references/claude.md](references/claude.md)
-- `grok`: [references/grok.md](references/grok.md)
-- `cursor-grok`: [references/cursor-grok.md](references/cursor-grok.md)
-- `gemini` (through Antigravity): [references/gemini.md](references/gemini.md)
+## Run one review
 
-Use the user's selected model and effort when given; otherwise use that
-reviewer's defaults.
+From the checkout, pass the selected settings and one target.
 
-Never silently switch reviewers, models, or effort, or weaken permissions or
-sandboxes to make an invocation work.
+```text
+peer-review <reviewer> --model <model> --effort <effort> <target>
+```
 
-## Prepare
+Exclude unrelated changes and review artifacts.
 
-Identify the repository (`REVIEW_REPO`, absolute path) and exact review target
-from the request: uncommitted changes, a branch against its base, a commit, a
-plan, or selected files. Record the current commit (`git rev-parse HEAD`) and
-`git status --short`. Create a unique directory (`REVIEW_DIR`) under
-`.plans/scratch/` for the prompt, report, and log; exclude it from review. Do
-not include unrelated user changes unless they are part of the requested target.
+- `--uncommitted` for all local changes.
+- `--base <base>` for the current branch against its base.
+- `--commit <sha>` for a single commit.
+- `--prompt <file>` or `--prompt -` (stdin) for plans, selected files, questions
+  or any scope the native command cannot cover.
 
-## Custom prompts
+For a custom prompt, give the exact paths or Git command, such as
+`git diff <base>...HEAD`, and the caller's question. Keep blind reviews free
+of author context. Ask for concrete failures with file, line, impact and
+evidence, or an explicit clean result. For plans ask about feasibility and
+missing decisions. For evidence checks use the caller's verdict format.
 
-When a reviewer runs a custom prompt (for a plan, selected files, a non-default
-base, or a specific question such as an evidence check), write a self-contained
-`prompt.md` with:
+## Delegated reviews
 
-- the absolute repository path and an instruction to run commands from there
-- the exact target and the git command or paths that show it
-- any explicit requirements from the request
-- instructions to review without edits, tests, or further delegation,
-  prioritizing concrete bugs, regressions, and requirements mismatches with
-  severity, file and line, failure scenario, and suggested fix direction (for
-  plans: feasibility and missing decisions), plus an explicit statement when no
-  substantive issues are found
+Add `--delegate` to prepare a task without starting a CLI. The first output
+line is the review directory. Send the contents of its `prompt.md` unchanged.
 
-## Run and monitor
+In T3 confirm the selected provider, model and effort in
+`orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
+the selected model in `target`.
 
-Follow each chosen reviewer's reference file and start all reviewers in
-parallel.
+- **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
+  Omit `role` so the slash command stays first. Fall back to the CLI only if
+  the host permits it. Use a CLI prompt for commits and non-default bases.
+- **Gemini** uses `providerInstanceId: "antigravity"` and
+  `options: {thought_level: <effort>}` with `role: "review"`. Outside T3 use
+  a fresh native reviewer inside Antigravity with matching settings.
+  Otherwise report Gemini unavailable.
 
-For CLI commands, start the command using the calling tool's background or
-resumable execution mode, and retain its task or session ID so you can check
-its status and exit code. Do not set a review runtime limit or a tool timeout
-that kills the process.
+After each delegate finishes run `peer-review --check <directory>`.
+Report unexpected changes and leave them alone.
 
-If the calling tool notifies you when a background command or delegate
-completes, end your turn and wait for that notice; never start a polling loop
-or a monitor to watch it. Without such a notice, check status with short waits
-that return control while leaving it running.
+## Coordinate and report
 
-Normally, wait until every reviewer finishes before reporting. When
-`deep_reviewers` run alongside fast reviewers (such as `peer review deep`),
-report the fast reviewers' verified findings as soon as all fast reviewers
-finish, note which deep reviewer(s) are still running in the background, and
-wait for them to finish. When each deep reviewer finishes, verify its findings
-against the current code and post only what is new (skipping anything already
-reported or already fixed).
+Start all selected reviewers in parallel. Run CLI jobs in resumable sessions
+without a time limit. Keep their IDs and follow completion notifications.
+Without notifications, check status with short waits. Investigate suspected hangs
+through logs and process state. Silence alone proves nothing.
 
-If a review appears stuck, inspect its process state and logs. A running
-process alone does not prove progress, and silence or elapsed time alone does
-not prove a hang and must not trigger cancellation. Report what you can
-establish and keep waiting when the evidence is inconclusive.
+Read each delegate result or CLI report and any full
+findings file it names. The CLI prints its directory first and saves
+`report.md` and `run.log` there. Treat failures, partial results and reports
+that show no inspection of the target as incomplete. Never silently change
+reviewer, model, effort or permissions.
 
-When a reviewer exits, check its exit code (or delegate result) and any
-completeness check in its reference file. Report failures promptly and identify
-any partial output; never present an incomplete review as clean. When one
-reviewer fails while others succeed, report the verified findings from the
-ones that succeeded and state clearly which reviewer failed and why.
-
-## Assess and report
-
-Read the report (and any findings file it names) and verify substantive
-findings against the source before presenting them. When multiple reviewers
-ran, deduplicate overlapping findings and note disagreements.
-
-Distinguish confirmed issues from unresolved concerns, name the reviewed
-target, reviewer(s), model(s), and effort(s), and state verification gaps. A
-clean review is not evidence that tests passed.
-
-Check the final Git state (`git status --short` and `git rev-parse HEAD`).
-Report any unexpected change; do not revert user work. (If a deep reviewer
-finishes after the user acted on the fast reviewers' report, expect the user's
-own changes.)
+Report the target, reviewers, models, effort and gaps. In a loop return the
+findings to the main agent for assessment. For standalone reviews verify
+findings against the source, combine duplicates and distinguish confirmed
+problems from unresolved concerns and disagreements.
