@@ -85,7 +85,7 @@ Add attribution only when the active instructions allow restricted actions in
 this repository, or the user asks for it. Then end the description with these
 lines after the last section, each in its own paragraph:
 
-> Reviewed by <reviewers> in <N> rounds[, and once by <one-pass reviewers>].
+> Reviewed by <reviewers> in <N> rounds.
 >
 > Filed by <model> through <harness>[ in <host>].
 
@@ -93,11 +93,8 @@ Write the `Reviewed by` line only when a review loop ran on the branch. Take
 the reviewers and the number of rounds from its report. Each reviewer is
 `<model> through <harness>`, joined with commas and a final `and`, for example
 `Reviewed by GPT-6.1 Sol through Codex and Grok 4.7 through Grok in 3 rounds.`
-Write `round` when N is 1. When the report names one-pass reviewers, they
-reviewed only once, so name them only in the last part:
-`Reviewed by GPT-6.1 Sol through Codex in 3 rounds, and once by Grok 4.7 through Grok.`
-Leave that part out when no one-pass reviewer ran. After a follow-up loop,
-add its rounds to N and keep every reviewer the line already names.
+Write `round` when N is 1. After a follow-up loop, add its rounds to N
+and keep every reviewer the line already names.
 The `Filed by` line always comes last.
 
 `<harness>` is the coding tool running the model, for example `Claude Code` or

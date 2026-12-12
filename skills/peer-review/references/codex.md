@@ -1,18 +1,23 @@
-# Codex reviewer
+# Codex
 
-Defaults: model `{{defaults.codex_model}}`, effort `{{defaults.codex_effort}}`.
+## Defaults
+
+Model `{{defaults.providers.codex.model}}`, effort `{{defaults.providers.codex.effort}}`.
+
+## How to run
+
+Use the CLI even in T3 Code. A delegate cannot run Codex's native review.
 
 ## Target
 
-For a branch against a base, use the standard diff review with `--base <base>`.
-Codex always runs through the CLI below, in T3 Code too: its `/review` does not
-work through a delegate.
+Choose one flag for a native review: `--uncommitted`, `--base <base>` for
+the current branch, or `--commit <sha>`. Use a custom prompt for other
+targets or specific questions.
 
-## Run
+## Command
 
-Set `REVIEW_REPO`, `REVIEW_MODEL`, `REVIEW_EFFORT`, and `REVIEW_DIR` to the
-absolute repository path, selected model, selected effort, and artifact
-directory. Start the shell command of every run with these lines:
+Start both commands with this permission setup. It keeps the repository
+and shared Git directory read-only even under a writable temp directory.
 
 ```bash
 cd "$REVIEW_REPO" &&
@@ -21,8 +26,7 @@ REVIEW_FILES=$(jq -nr --arg repo "$REVIEW_REPO" --arg git "$REVIEW_GIT_DIR" \
   '"{\":root\"=\"read\",\":tmpdir\"=\"write\",\"/tmp\"=\"write\",\($repo | @json)=\"read\",\($git | @json)=\"read\"}"') &&
 ```
 
-For a standard diff review, choose exactly one target: `--uncommitted`,
-`--base <branch>`, or `--commit <sha>`, and continue with:
+For native review, replace `--uncommitted` with the selected flag.
 
 ```bash
 codex -C "$REVIEW_REPO" -c "permissions.review.filesystem=$REVIEW_FILES" \
@@ -33,11 +37,7 @@ codex -C "$REVIEW_REPO" -c "permissions.review.filesystem=$REVIEW_FILES" \
   </dev/null >"$REVIEW_DIR/run.log" 2>&1
 ```
 
-Replace `--uncommitted` with the selected target flag. Do not combine target
-flags with a custom prompt.
-
-For a custom prompt (a plan, selected files, or a specific question), write
-`$REVIEW_DIR/prompt.md` and continue with:
+For a custom prompt, omit all target flags.
 
 ```bash
 codex -C "$REVIEW_REPO" -c "permissions.review.filesystem=$REVIEW_FILES" \
@@ -47,17 +47,9 @@ codex -C "$REVIEW_REPO" -c "permissions.review.filesystem=$REVIEW_FILES" \
   <"$REVIEW_DIR/prompt.md" >"$REVIEW_DIR/run.log" 2>&1
 ```
 
-The reviewer's commands may read every file and write only under `/tmp` and
-`$TMPDIR`, without network: `mktemp`, `go build`, and Maven need a temp folder
-even to check something. The repository and its git directory are named
-read-only because either may itself sit under a temp folder. A worktree's git
-directory sits in the main checkout, so it is named separately. Never add
-`-s`: Codex then ignores these permissions, and `-s read-only` makes the temp
-folders read-only too. The `sandbox:` line near the top of `run.log` must read
-`custom permissions`. If it reads anything else, a `sandbox_mode` in the
-user's Codex config has replaced the permissions: stop the reviewer and tell
-the user.
+Never add `-s`. Check `run.log` at startup. Stop and report a permissions
+override unless the `sandbox:` line says `custom permissions`.
 
-## Read result
+## Result
 
 Read `$REVIEW_DIR/report.md`.

@@ -23,8 +23,8 @@ To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
 
 | Skill | What it does |
 |---|---|
-| `peer-review` | Independent read-only review. Modes: `peer review` (runs default fast reviewers in parallel), `peer review deep` (adds deep reviewers in the background while fast results report first), or named reviewers (`codex`, `claude`, `grok`, `cursor-grok`, `gemini`). |
-| `peer-review-loop` | Reviews your branch in rounds using `peer-review`'s fast and deep reviewers, tracks findings in a ledger, fixes real bugs, proves the result works, and checks that proof with a fresh reviewer. Re-running on the same branch reviews only new commits. |
+| `peer-review` | Runs the named reviewers or the configured defaults in parallel. Codex, Claude, Grok, Cursor Grok and Gemini report findings without editing the target. |
+| `peer-review-loop` | The main agent decides which findings to fix, verifies changes and repeats peer review as needed within the round budget. A fresh reviewer checks the evidence. Follow-up loops cover new commits. |
 | `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. |
 
 ## Planning and writing

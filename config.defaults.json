@@ -19,25 +19,36 @@
       "enabled": true,
       "defaults": {
         "reviewers": ["codex", "gemini"],
-        "deep_reviewers": ["grok"],
-        "codex_model": "gpt-6.2-sol",
-        "codex_effort": "high",
-        "claude_model": "claude-sonnet-5-5",
-        "claude_effort": "high",
-        "grok_model": "grok-4.7",
-        "grok_effort": "high",
-        "cursor_grok_model": "grok-4.7",
-        "cursor_grok_effort": "high",
-        "gemini_model": "gemini-4-neon",
-        "gemini_effort": "high"
+        "providers": {
+          "codex": {
+            "model": "gpt-6.2-sol",
+            "effort": "high"
+          },
+          "claude": {
+            "model": "claude-sonnet-5-5",
+            "effort": "high"
+          },
+          "grok": {
+            "model": "grok-4.7",
+            "effort": "high"
+          },
+          "cursor-grok": {
+            "model": "grok-4.7",
+            "effort": "high"
+          },
+          "gemini": {
+            "model": "gemini-4-neon",
+            "effort": "high"
+          }
+        }
       }
     },
     "peer-review-loop": {
       "enabled": true,
       "defaults": {
         "fallback_reviewers": ["claude"],
-        "rounds": "3",
-        "max_rounds": "5"
+        "round_budget": "3",
+        "extended_round_budget": "5"
       }
     },
     "squash-merge-pr": { "enabled": true },
