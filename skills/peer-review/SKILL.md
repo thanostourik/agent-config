@@ -5,10 +5,16 @@ description: Use when the user asks for a peer review or a review by Codex, Clau
 
 # Peer review
 
-Run one independent review per selected reviewer. Reviewers inspect the
-target without edits, tests, posting or further delegation. They report
-findings and evidence only. The main agent decides which findings hold up.
-A standalone review never edits the target or posts findings to the PR.
+Run one independent review per selected reviewer. Only the main agent
+decides which findings to accept and implements fixes. Standalone reviews
+end with a report.
+
+These rules apply to all reviewers. Include them in every custom prompt.
+
+> Choose how to investigate. You may use subagents where the host permits.
+> You and your subagents must keep the review read-only, return findings
+> and evidence only to the caller, and never start another `peer-review`
+> or `peer-review-loop`.
 
 ## Choose reviewers
 
@@ -37,7 +43,7 @@ directory under `.plans/scratch/`.
 For custom prompts, write `$REVIEW_DIR/prompt.md` with the repository path,
 instructions to work there, the exact command or paths to inspect and any
 question or requirements the caller supplies. For blind reviews omit author
-context. Require read-only inspection without tests, posting or delegation.
+context.
 Ask for concrete failures with file, line, impact and evidence, or an explicit
 clean result. For plans, ask about feasibility and missing decisions.
 For evidence checks, use the caller’s question and verdict format instead.
