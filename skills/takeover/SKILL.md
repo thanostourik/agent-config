@@ -5,90 +5,105 @@ description: Use when the user asks to take over someone else's PR and get it re
 
 # Takeover
 
-Someone else opened this PR and already spent time on it. Own it until it is
-ready for the user to merge. Never merge it.
+Take responsibility for the PR until the user can merge it. Never merge it.
+Preserve the author's intended behavior unless it conflicts with the user's
+request or the Jira issue. Limit edits to code the PR adds or changes.
 
-## Hands off
+## When to ask
 
-Decide alone and keep working. Ask only when:
+Work independently. Stop and ask before proceeding if:
 
-- you are blocked: the change cannot be verified, or `peer-review-loop` has no
-  reviewer left
-- the PR's approach is wrong, or most of its code needs rewriting
-- another PR makes this one obsolete
+- The approach is wrong or you would need to rewrite most of the PR.
+- Another PR makes this one obsolete.
+- You cannot verify the change or no reviewer can run.
+- Rebasing would also change other branches in a stack.
 
-Ask through the harness's question tool, so the thread shows that it is
-waiting. Put all the context into the question, and list the options with
-your recommendation first.
+These limits apply even when a skill recommends a fix. Use the harness's
+question tool. Include what the user needs to decide and list your
+recommendation first.
 
-What the product does is the author's choice. When the author chose a
-behavior on purpose and it is not a bug, keep it. Do not ask the user about
-it.
+## Understand the PR
 
-## Steps
+Read the title, description, commits, full diff, Jira issue and any plan the
+PR adds in `.plans/`. Without a Jira issue, write 3 to 5 checkable criteria
+from the PR description to `.scratch/<branch>/criteria.md`.
 
-1. **Intent.** Read the PR's title, body, commits and full diff, its Jira
-   issue, and any plan it adds in `.plans/`. Without a Jira issue, write 3 to
-   5 checkable criteria from the PR body to
-   `.scratch/<branch>/criteria.md`.
-2. **Branch.** Check out the PR's own branch. You may commit, push, rebase,
-   and force-push with `--force-with-lease` to it without asking.
-3. **Rebase** with `modernize` when the branch is behind its base. A rebase
-   needs no review round of its own.
-4. **Other repositories.** When the project's `AGENTS.md` names other
-   repositories, check whether this change needs a matching change in one of
-   them: an open PR there, or a change nobody has made yet.
-5. **Design review.** Judge the PR's design and code yourself, before any
-   reviewer sees it. Do the three parts in this order, and apply each part's
-   changes before the next, so you never polish code you are about to
-   replace:
-   1. **Structure.** Run `depatch` on the PR, with two differences. In its
-      check, the author's plan and PR text do not count as the user's
-      choice: only the Jira issue speaks for the user. And do not end by
-      asking: apply the redesign for every finding you kept.
-   2. **Taste.** Read every line the PR still adds. Hold it to the coding
-      preferences in your instructions, the same as code you write yourself.
-      Code that works can still fail them: three nested `try`/`catch`
-      blocks, for example. Rewrite what fails without changing behavior.
-   3. **Tests.** For each test the PR adds or changes, name the bug it would
-      catch. Delete a test that pins an implementation detail, such as a
-      migration's version or file name, or that repeats a live check.
+Record the author's latest commit before changing the branch. Check out the
+PR branch. You may commit, push, rebase and force-push with
+`--force-with-lease` on this branch only. If it is behind its base, use
+`modernize`. A rebase alone needs no separate review round.
 
-   Change only code this PR adds. Commit each part separately and push.
-6. **Review** with `peer-review-loop` over the whole PR. Fix real findings as
-   separate commits and push them.
-7. **Regression check.** When you changed code, run the PR's tests and the
-   same live checks on the author's last head and on yours, and compare the
-   results. For yours, use the loop's proof when the head has not changed
-   since. Fix any regression.
-8. **Follow-up review.** When step 7 changed code, or the loop in step 6
-   ended with a fix that had no review round, run a follow-up `peer-review-loop`.
-9. **Title and description.** Rewrite the title the way `file-pr` says. In
-   the description, change only these parts and leave the rest as the
-   author wrote it:
-   - Replace the `## Verification` section with this run's results, or add
-     it when there is none.
-   - List the changes you made, one per line.
-   - Add the `Reviewed by` line as `file-pr` says. Leave out the `Filed by`
-     line, because you did not open this PR.
+Check related repositories named in the project's `AGENTS.md` for changes
+this PR depends on. Identify matching PRs or missing work and report what
+must happen before merge or deployment. Leave those repositories unchanged.
 
-   When your changes make the author's description wrong, rewrite all of it
-   in the `file-pr` shape instead.
-10. **Report** these parts, in this order, and nothing else:
-    - **Verdict:** ready to merge, or not ready and what blocks it, with the
-      PR link. Say here when a reviewer did not run or was replaced.
-    - **What the PR does:** two sentences in plain words.
-    - **You need to do:** a numbered list of what the user must do to merge
-      and deploy it, such as a PR in another repository that must merge
-      first, or a deploy step. With nothing to do, write "Nothing. Merge
-      it."
-    - **What I changed:** one line per change.
-    - **Not part of this PR:** one line each, starting with `bug on main` or
-      `idea`. Leave the section out when there is nothing.
-    - The paths of the proof folder and the review ledger, on one line.
+## Improve the PR
 
-    The proof and the declined findings are in the PR description and the
-    ledger. Do not repeat them. A decision you made alone goes under "What I
-    changed" when it changed the PR, and nowhere otherwise. Never put a
-    question in the report: ask it through the question tool before you
-    report, or decide it yourself.
+Work in this order so you don't polish code you're about to replace.
+Commit and push each part that changes the PR.
+
+1. **Structure.** Run `depatch` for analysis. Treat only explicit user
+   instructions and Jira requirements as binding design choices. The author's
+   plan and PR text explain their approach. Skip the closing question.
+   Apply the redesigns you accept, subject to the limits above.
+2. **Code quality.** Review every remaining added line against the coding
+   preferences in your instructions. Rewrite what falls short while
+   preserving behavior.
+3. **Tests.** Name the bug each new or changed test would catch. Remove
+   tests that pin implementation details or duplicate automated coverage.
+   A live check alone is no reason to delete a regression test.
+
+## Review and verify
+
+Run `peer-review-loop` on the whole PR. In each loop, commit fixes separately
+and push them. Keep the loop reports for the PR update.
+
+If you changed code, run the PR's tests and the same live checks on the
+author's recorded commit and yours. Reuse proof only for the commit it
+covers. Compare results. Commit and push fixes for any regressions.
+
+Run one follow-up `peer-review-loop` if you fixed a regression or the first
+loop ended with an unreviewed fix. If the follow-up changed code, compare
+again and push any regression fixes. Verify the final commit without
+starting another loop. Disclose fixes made after the last review.
+
+Check for merge conflicts and required CI checks on the final commit.
+The PR is ready to merge when the intended behavior is verified, required
+checks pass and no unresolved finding, conflict or dependency blocks merging.
+
+## Update the PR
+
+Follow `file-pr` for the title. Preserve the author's description unless
+your changes made it inaccurate. In that case rewrite it in the `file-pr`
+format. Otherwise list your changes one per line and replace or add
+`## Verification` with this run's results.
+
+Follow `file-pr` rules for `Reviewed by` across all loops. Never add a
+`Filed by` line to someone else's PR.
+
+## Report
+
+Use this format instead of separate skill reports. Omit empty optional
+lines and sections. Leave proof and declined findings in the PR and ledger.
+Resolve questions before reporting.
+
+```markdown
+## Verdict
+[PR link] — Ready to merge / Blocked by [reason]
+[Unavailable or replaced reviewers and any unreviewed fixes, if applicable.]
+
+## What the PR does
+[Two sentences in plain English.]
+
+## You need to do
+[Numbered actions in merge and deployment order. If ready with no extra
+steps, write "Nothing. Merge it."]
+
+## What I changed
+[One line per change.]
+
+## Not part of this PR
+[Optional. Start each item with "bug on main" or "idea".]
+
+Proof: <folder> · Review ledger: <file>
+```
