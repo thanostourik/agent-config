@@ -11,10 +11,8 @@ end with a report.
 
 These rules apply to all reviewers. Include them in every custom prompt.
 
-> Choose how to investigate. You may use subagents where the host permits.
-> You and your subagents must keep the review read-only, return findings
-> and evidence only to the caller, and never start another `peer-review`
-> or `peer-review-loop`.
+> Keep the review read-only. Report findings and evidence only to the caller.
+> Never start another `peer-review` or `peer-review-loop`.
 
 ## Choose reviewers
 
@@ -51,9 +49,9 @@ For evidence checks, use the caller’s question and verdict format instead.
 ## Run and report
 
 Start all selected reviewers in parallel. Wait for all before assessing
-findings. Follow the host's delegation rules. Run CLI commands in resumable
-sessions without a time limit. Keep the session IDs. Use completion
-notifications when available, otherwise check with short waits. Investigate
+findings. Run CLI commands in resumable sessions without a time limit.
+Keep the session IDs. Use completion notifications when available,
+otherwise check with short waits. Investigate
 suspected hangs through logs and process state. Silence alone proves nothing.
 
 Check each exit status or delegate result and the reference's result checks.
