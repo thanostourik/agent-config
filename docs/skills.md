@@ -7,7 +7,7 @@ itself when the task fits. Skills marked *Manual* run only when you name them:
 - Codex: type `$skill-name`, for example `$squash-merge-pr`.
 
 To turn a skill off or change its defaults, see [configuration.md](configuration.md).
-To add a skill or choose which tools get it, see [AGENTS.md](../AGENTS.md).
+To add a skill or choose which tools get it, see [Adding a skill](configuration.md#adding-a-skill).
 
 ## Pull requests
 
