@@ -1,7 +1,6 @@
 # Setup
 
-`./sync` copies files. This file is the extra machine setup those tools need
-after that. Add a section when something new needs steps beyond `./sync`.
+`./sync --apply` installs the files. This guide covers extra machine setup.
 
 ## Jira MCP
 
@@ -47,8 +46,9 @@ The sandbox and desktop setups install it.
    asks for the password in a terminal. With no terminal, set `SUDO_ASKPASS` to a program that
    prints the password; in T3 Code, get the password with `request_secret` and
    `delivery: "file"`, and point `SUDO_ASKPASS` at a script that prints that file. Inside a
-   sandboxed session `sudo` does not work: run that sync on the machine itself. If `sudo`
-   fails, sync changes nothing.
+   sandboxed session `sudo` does not work. Run that sync on the machine itself.
+   If `sudo` fails, sync stops before writing to the home directory. Earlier
+   [module updates](docs/jira.md#module-updates) may already have taken effect.
 3. Restart the coding tools.
 
 Sync then does the rest:

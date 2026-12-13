@@ -1,7 +1,7 @@
 # agent-config
 
 My personal instructions, skills, and settings for Claude Code, Codex, Grok, Cursor,
-OpenCode, and Antigravity, kept in one place. I edit the files here. Then `./sync`
+OpenCode, and Antigravity, kept in one place. I edit the files here. Then `./sync --apply`
 copies them into each tool's configuration folder.
 
 ## Install
@@ -17,10 +17,9 @@ cd agent-config
 
 Run `./sync --apply` again after every edit or `git pull`.
 
-Sync changes only the files it installed. If a file it wants to write is already there
-and sync did not write it, sync stops and names the file. To replace such files, run
-`./sync --apply --replace-existing`. Sync first saves the old files under
-`~/.config/agent-config/backups/`.
+Sync adopts existing files and entries that already match. If it finds a conflict,
+it stops and names the item. Review the [ownership and backup rules](docs/sync.md#what-sync-owns)
+before using `./sync --apply --replace-existing`.
 
 Some features need extra machine setup beyond copied files, such as Jira, peer reviews,
 Android verification, stacked PRs, Codex hooks, and T3 Code Antigravity. Their steps are in
@@ -39,7 +38,7 @@ Follow SETUP.md in this repository and complete every setup the tools in this re
 | `bin/` | Scripts that skills and hooks call. | `~/.local/bin/` |
 
 Sync also installs built-in safety hooks (`guard-command`, `guard-read`), agent definitions,
-and Jira MCP servers. See [AGENTS.md](AGENTS.md) for those and for the exact install paths.
+and Jira MCP servers. See [install paths](docs/sync.md#install-paths) for each tool.
 
 ## Skills
 
@@ -97,8 +96,9 @@ details and how to switch back.
   its change works.
 - [SETUP.md](SETUP.md): extra machine setup for Jira, peer reviews, Android verification,
   stacked PRs, Codex hooks, and T3 Code Antigravity.
-- [AGENTS.md](AGENTS.md): how this repository works inside. Folder layout, install paths,
-  what sync may overwrite, how to add a skill, and how to run the tests.
+- [docs/sync.md](docs/sync.md) explains what sync installs, replaces and backs up.
+- [docs/jira.md](docs/jira.md) explains Jira access through Bitwarden and foblet.
+- [AGENTS.md](AGENTS.md) covers editing and verifying changes to this repository.
 
 ## Credits
 
