@@ -6,44 +6,42 @@ copies them into each tool's configuration folder.
 
 ## Install
 
-You need Python 3.11 or newer. There is nothing else to install.
+The installer needs Python 3.11 or newer. Clone the repository and preview the changes.
 
-```
+```sh
 git clone https://github.com/thanostourik/agent-config
 cd agent-config
-./sync            # show what would change, write nothing
-./sync --apply    # write the changes
+./sync
 ```
 
-Run `./sync --apply` again after every edit or `git pull`.
+Sync adopts existing files and entries that already match. If it reports a
+conflict, review [what sync owns and backs up](docs/sync.md#what-sync-owns)
+before using `--replace-existing`.
 
-Sync adopts existing files and entries that already match. If it finds a conflict,
-it stops and names the item. Review the [ownership and backup rules](docs/sync.md#what-sync-owns)
-before using `./sync --apply --replace-existing`.
+If the preview looks right, run `./sync --apply` and restart your coding sessions.
+Run `./sync --check` to confirm the installation matches. It should print
+`No changes needed.` Preview and apply again after edits or a `git pull`.
 
-Some features need extra machine setup beyond copied files, such as Jira, peer reviews,
-Android verification, stacked PRs, Codex hooks, and T3 Code Antigravity. Their steps are in
-[SETUP.md](SETUP.md). You can let an agent handle them by pasting this into a new session:
+[SETUP.md](SETUP.md) covers optional features. You can give an agent this prompt.
 
-```
-Follow SETUP.md in this repository and complete every setup the tools in this repo need.
-```
+> Read SETUP.md and ask which features I want. Check what's already installed,
+> then set up only the features I choose. Ask before changing system settings.
 
 ## What sync installs
 
 | Folder | What it holds | Where it goes |
 |---|---|---|
 | `instructions/` | My preferences. `common.md` is for every tool, `<tool>.md` adds more for one tool. | Each tool's global instructions file, such as `~/.claude/CLAUDE.md` |
-| `skills/` | Skills: instructions for one kind of task, such as opening a PR. | Each tool's skills folder |
+| `skills/` | Instructions for tasks such as opening a PR. | Each tool's skills folder |
 | `bin/` | Scripts that skills and hooks call. | `~/.local/bin/` |
 
 Sync also installs built-in safety hooks (`guard-command`, `guard-read`), agent definitions,
-and Jira MCP servers. See [install paths](docs/sync.md#install-paths) for each tool.
+and any Jira MCP servers you configure. See [install paths](docs/sync.md#install-paths).
 
 ## Skills
 
-The agent starts most skills by itself when the task fits. Some are manual: they run
-only when you type `/skill-name` (`$skill-name` in Codex).
+Agents start most skills when the task fits. To run a manual skill, type
+`/skill-name` (`$skill-name` in Codex).
 
 | Group | Skills |
 |---|---|
@@ -53,52 +51,30 @@ only when you type `/skill-name` (`$skill-name` in Codex).
 | Coordination and tickets | `t3-fan-out`, `create-jira-issue`, `foblet-jira` |
 | Verification | `create-project-local-stack`, `create-project-verification-skill`, `maintain-project-verification-skill`, `with-verification` |
 
-[docs/skills.md](docs/skills.md) says what each one does.
+The [skills and scripts catalogue](docs/skills.md) describes each skill and marks the manual ones.
 
 ## Settings
 
-The shipped settings are in `config.defaults.json`. To change one, create `config.json`
-next to it and put only that setting there. Git ignores `config.json`. For example, this
-removes the `bro` skill from every tool:
+Create `config.json` next to `config.defaults.json` and include only the settings
+you want to change. Git ignores `config.json`. This example disables `bro` in every tool.
 
 ```json
 { "skills": { "bro": { "enabled": false } } }
 ```
 
-Then run `./sync --apply`. [docs/configuration.md](docs/configuration.md) lists
-everything you can set.
+Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)
+for all settings and sync commands.
 
 ## Jira
 
-Sync can give every tool access to your Jira sites, so an agent can read and write issues.
-You add each Jira URL to `config.json`. [SETUP.md](SETUP.md#jira-mcp) has the steps.
+To let agents read and update issues, [configure each Jira site](docs/jira.md#setup)
+in `config.json`. Choose Bitwarden with an MCP server (the default) or foblet,
+which lets agents use the Jira login without reading it.
 
-Agents need your Jira login. You choose for each Jira site where it comes from:
+## Further reading
 
-| | Bitwarden (the default) | foblet |
-|---|---|---|
-| Setting on the instance | none | `"foblet": true` |
-| What the agent uses | a Jira MCP server | the `foblet jira` command, through the `foblet-jira` skill |
-| Who holds the login | your own user (Bitwarden, cached in memory by `jira-cred-agent`) | foblet, a background service that runs as its own Linux user |
-| Can an agent read the login? | yes | no |
-| What the machine needs | the Bitwarden CLI (`bw`), and your master password once | foblet, installed and connected to your password manager |
-
-A site without `"foblet": true` keeps using Bitwarden and never needs foblet. To switch a
-site, add `"foblet": true` to it and run `./sync --apply`. Sync handles the rest, including
-Authentik sign-in if the site sits behind one; [SETUP.md](SETUP.md#with-foblet) has the
-details and how to switch back.
-
-## More
-
-- [docs/skills.md](docs/skills.md): every skill, its modes, and every helper script.
-- [docs/configuration.md](docs/configuration.md): all settings and `./sync` commands.
-- [docs/verification.md](docs/verification.md): how an agent runs the real app to prove
-  its change works.
-- [SETUP.md](SETUP.md): extra machine setup for Jira, peer reviews, Android verification,
-  stacked PRs, Codex hooks, and T3 Code Antigravity.
-- [docs/sync.md](docs/sync.md) explains what sync installs, replaces and backs up.
-- [docs/jira.md](docs/jira.md) explains Jira access through Bitwarden and foblet.
-- [AGENTS.md](AGENTS.md) covers editing and verifying changes to this repository.
+- [Project verification](docs/verification.md) explains how agents run the app to check their changes.
+- [Working on this repository](AGENTS.md) covers editing and verifying the configuration.
 
 ## Credits
 
