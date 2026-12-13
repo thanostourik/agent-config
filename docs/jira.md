@@ -13,7 +13,16 @@ Choose how agents access each site. You can use both methods on the same machine
 
 **Bitwarden with MCP** needs a Linux desktop session with systemd. Install `bw`, `uvx`,
 `bwrap` (bubblewrap), `zenity`, `python3`, `setpriv`, `systemd-run` and `systemctl`.
-Sign in with `bw login`. Save a Jira login with a URI matching the site URL.
+Sign in with `bw login`. In the Bitwarden web app, choose **Add → Login**
+for each Jira site, or edit its existing login. Give it any name and set
+**URI** to the site's `url` in `config.json`, including any path.
+
+| Jira site | Username | Password |
+|---|---|---|
+| Self-hosted | Jira username | Jira password |
+| Jira Cloud | Atlassian account email | [Atlassian API token](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) without scopes |
+
+Select **Save**. Keep the credentials out of `config.json`.
 
 **Foblet** needs version `v0.1.0-rc.2` or newer with the `jira` module.
 Check with `foblet module list`. Store the Jira login under the site's HTTPS URL
@@ -62,8 +71,9 @@ prepare the new login, add or remove `"foblet": true`, then repeat the steps bel
    log out and back in on a desktop with XDG autostart. Enter your master
    password when prompted. The launcher locks Bitwarden again after fetching
    the logins.
-5. Restart your coding tools. Ask the agent to read a known issue on each
-   site and compare the title with Jira.
+5. Restart your coding tools. Ask your agent “Which account am I using on
+   `https://jira.example.com`? Check with Jira.” Use each site's URL and
+   confirm that Jira returns the account you expect.
 
 ## Instance settings
 
