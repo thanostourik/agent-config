@@ -1,8 +1,69 @@
-# How Jira access works
+# Jira access
 
-Follow [Jira setup](../SETUP.md#jira-mcp) to configure a machine. Each
-instance uses either Bitwarden through MCP or the `foblet-jira` skill.
-Both can run on the same machine for different instances.
+## Setup
+
+Choose how agents access each site. You can use both methods on the same machine.
+
+| | Bitwarden (default) | [foblet](https://github.com/thanostourik/foblet) |
+|---|---|---|
+| How agents work | Jira MCP server | `foblet-jira` skill and `foblet jira` |
+| Who can read the login | Processes running as your user, including agents | The foblet service, running as a separate Linux user |
+
+### Prepare the logins
+
+**Bitwarden with MCP** needs a Linux desktop session with systemd. Install `bw`, `uvx`,
+`bwrap` (bubblewrap), `zenity`, `python3`, `setpriv`, `systemd-run` and `systemctl`.
+Sign in with `bw login`. Save a Jira login with a URI matching the site URL.
+
+**Foblet** needs version `v0.1.0-rc.2` or newer with the `jira` module.
+Check with `foblet module list`. Store the Jira login under the site's HTTPS URL
+in the password manager connected to foblet. You can skip the Bitwarden steps
+if all sites use foblet.
+
+**If Authentik protects the site**, save a separate login with the Authentik
+username and app password. Give it a unique name, such as `Example Gate`.
+In Bitwarden, leave its URI empty. For foblet, check the
+[host restrictions](#foblet) before adding a gate.
+
+If an agent helps, give it the site URLs and any gate names. Handle sign-in
+and changes to saved logins yourself.
+
+### Configure the sites
+
+Create `config.json` in the repository root or merge the entries into your
+existing settings. Keep the file out of Git. This example uses Bitwarden
+behind Authentik for one site and foblet for another.
+
+```json
+{
+  "mcp": {
+    "jira": {
+      "instances": {
+        "work": { "url": "https://jira.example.com", "gate": "Example Gate" },
+        "team": { "url": "https://team.example.com", "foblet": true }
+      }
+    }
+  }
+}
+```
+
+Keep only the sites you use. Omit `gate` for direct access. To switch methods,
+prepare the new login, add or remove `"foblet": true`, then repeat the steps below.
+
+### Apply and check access
+
+1. Run `./sync` and review the preview. Resolve any
+   [conflicts](sync.md#what-sync-owns) before continuing.
+2. If the preview lists foblet module changes, use a terminal on the host
+   machine. These changes require `sudo`, which is unavailable inside a
+   TourikOS session. For setup without a terminal, see [module updates](#module-updates).
+3. Run `./sync --apply`.
+4. For Bitwarden sites, run `~/.local/bin/mcp-atlassian-start --unlock` or
+   log out and back in on a desktop with XDG autostart. Enter your master
+   password when prompted. The launcher locks Bitwarden again after fetching
+   the logins.
+5. Restart your coding tools. Ask the agent to read a known issue on each
+   site and compare the title with Jira.
 
 ## Instance settings
 
@@ -108,7 +169,10 @@ module with a required name blocks installation. On apply, sync removes
 obsolete and changed modules before adding any, because two modules cannot
 claim the same host. It uses `sudo foblet module rm` and runs
 `foblet module add` as root from a directory only root can write.
-With `SUDO_ASKPASS` set, sync uses `sudo -A`.
+
+Without a terminal, set `SUDO_ASKPASS` to a helper that supplies the password.
+Sync then uses `sudo -A`. In T3 Code, the agent can use `request_secret` with
+`delivery: "file"` and point `SUDO_ASKPASS` at a helper that prints that file.
 
 If an add fails, sync attempts to remove that module so the next run can
 retry. Earlier module operations can still have taken effect. A failure

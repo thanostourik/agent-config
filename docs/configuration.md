@@ -74,10 +74,8 @@ Remove `deep_reviewers`. To run Grok once, request `peer review grok` separately
 
 ### Jira
 
-Jira URLs go in `config.json` too. Each Jira instance gets its login from Bitwarden, which is
-the default, or from foblet when you add `"foblet": true` to it. Follow
-[SETUP.md](../SETUP.md#jira-mcp) for setup or see [how Jira access works](jira.md)
-for instance settings and authentication.
+Add sites under `mcp.jira.instances` in `config.json`. See [Jira setup](jira.md#setup)
+for a working example and [instance settings](jira.md#instance-settings) for each field.
 
 ## Hide agent work from clients
 
