@@ -7,7 +7,7 @@ you need. Run repository commands from the root of this checkout.
 
 To read and update issues, [set up Jira](docs/jira.md#setup) for each site.
 Choose Bitwarden or foblet, configure any Authentik login, then sync.
-Check access by asking your agent to read an issue you can open yourself.
+Ask your agent which account is signed in to each Jira site.
 
 ## Peer review
 
