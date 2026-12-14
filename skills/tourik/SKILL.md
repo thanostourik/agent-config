@@ -22,7 +22,7 @@ will resume the work automatically.
 ## Steps
 
 1. **Intent.** Find what the change must do:
-   - When the user gives a Jira ticket, read it through the Jira MCP.
+   - When the user gives a Jira ticket, read it.
    - Otherwise take it from the user's request, or from the plan this branch
      added in `.plans/`.
 

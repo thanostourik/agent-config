@@ -92,8 +92,8 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 
 ### Branches and commits
 
-- Branch before the first file you create or edit. A plan, a scratch note, or a one-line fix all
-  count as changes. On main, only read and answer questions.
+- On main, only read, answer questions, or write files Git already ignores.
+  Branch before creating or editing any other file, even for a plan or a one-line fix.
 - Branch name format: `<prefix>/ISSUE-123-short-name`, with prefix `feature/`, `fix/`, or `chore/`.
   Omit the issue id when there is none.
 - Commit after each working step and push immediately.

@@ -94,9 +94,8 @@ offers one. When your tool will not start more subagents:
   `codex exec -m <model> --full-auto "<short prompt>"`. Each is a process of its own, so run
   `verify room` before starting each one: it returns once the machine has room.
 - Otherwise start the next wave of queued planners or recorders as slots free up (batching
-  4 to 6 newly free slots in one turn instead of waking for each single return). Claude Code
-  runs at most 20 subagents at once: start the heaviest groups first (the order `bin/brief`
-  prints), since one that starts late ends late.
+  4 to 6 newly free slots in one turn instead of waking for each single return). Start the
+  heaviest groups first, in the order `bin/brief` prints.
 - With no subagents and no CLI, plan and record the areas yourself.
 
 Never block on a foreground command while planners or recorders run, or their returns

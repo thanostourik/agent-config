@@ -42,7 +42,7 @@ Plans come from Markdown first:
 
 Other documents go straight to HTML. Save them in the project's `.plans/` folder as `YYYY-MM-DD-short-slug.html`.
 
-Create `.plans/` if it does not exist. The HTML files in `.plans/` are gitignored, so writing them needs no branch, even on main. To revise, update the same file. Create a new file only when the user asks for a new draft. For a plan, update the Markdown first, then regenerate the HTML.
+Create `.plans/` if it does not exist. To revise, update the same file. Create a new file only when the user asks for a new draft. For a plan, update the Markdown first, then regenerate the HTML.
 
 Report the absolute local path to the HTML as a clickable link.
 
