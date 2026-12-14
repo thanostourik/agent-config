@@ -57,7 +57,6 @@ Add a framework here only after its command ran on a real project.
     (`drush config:get webform.webform.<id>`) to the skill's
     `.cache/entry-files/webform.webform.<id>.yml` and prints that path from the repository
     root. `bin/areas` then groups it, and its recorder reads its fields there.
-- **What it adds:** on one site the router listed 192 open webforms, where a search of
-  the source found 1. It also listed 75 View pages. Each command took under a second.
+- **What it adds:** the router lists open webforms and View pages a source search can miss.
 - **Still not listed:** blocks placed in layouts or regions, and Layout Builder content.
   They render on pages that the routes above already list.

@@ -34,15 +34,9 @@ When the user asks for variants:
 
 ## Output
 
-Plans come from Markdown first:
+For a plan, write or update the Markdown first, then generate an HTML preview with the same content. Write other documents directly in HTML.
 
-1. Write or update the Markdown plan in the project's `.plans/` folder, named `YYYY-MM-DD-short-slug.md`. If the plan already exists, use that file.
-2. Create the HTML from that Markdown file. The HTML must show the same content as the Markdown.
-3. Save the HTML next to the plan with the same name and an `.html` extension, for example `2026-10-08-auth-retry.html`.
-
-Other documents go straight to HTML. Save them in the project's `.plans/` folder as `YYYY-MM-DD-short-slug.html`.
-
-Create `.plans/` if it does not exist. The HTML files in `.plans/` are gitignored, so writing them needs no branch, even on main. To revise, update the same file. Create a new file only when the user asks for a new draft. For a plan, update the Markdown first, then regenerate the HTML.
+To revise, update the same file. Create a new file only when the user asks for a new draft.
 
 Report the absolute local path to the HTML as a clickable link.
 
