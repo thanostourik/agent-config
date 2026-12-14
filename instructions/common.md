@@ -39,10 +39,11 @@
   client/employer names) or references to unrelated repos, projects, or URLs—even when they came up
   in conversation as inspiration or examples. Describe the requirement or pattern directly, and use
   generic placeholders (`example.com`, `/path/to/file`) when an example is needed.
-- Keep temporary files, review reports, ledgers, verification evidence and handoffs in
-  `.scratch/` at the repository root. If Git doesn't already ignore it, create
-  `.scratch/.gitignore` containing `*`. Never commit scratch files.
-- Keep HTML previews beside their plans. Ignore `*.html` in `.plans/.gitignore`.
+- Keep temporary files, review reports, ledgers, verification evidence, handoffs and
+  standalone HTML documents in `.scratch/` at the repository root. If Git doesn't already
+  ignore it, create `.scratch/.gitignore` containing `*`. Never commit scratch files.
+- Name standalone HTML documents `YYYY-MM-DD-short-slug.html`. Keep each plan's HTML
+  preview beside it, replacing `.md` with `.html`. Ignore `*.html` in `.plans/.gitignore`.
 
 ## Coding preferences
 
