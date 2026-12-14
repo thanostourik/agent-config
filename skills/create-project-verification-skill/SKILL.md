@@ -178,9 +178,9 @@ At the other levels, write the scripts below into `bin/` and make each one execu
     ends. A process that keeps the caller's output open keeps `bin/verify up` waiting.
   - It is idempotent. When the run's environment already exists, a second call restarts the
     app, plus any dependency whose files changed, and recreates nothing when nothing
-    changed. A second `bin/verify up` then takes seconds. Example: a sign-in server in
-    another repo's stack loads a theme built from this repo. After a theme edit, a second
-    `up` restarts that server too, or no feature sees the edit.
+    changed. For example, a sign-in server in another repo's stack loads a theme built
+    from this repo. After a theme edit, a second `up` restarts that server too, or no
+    feature sees the edit.
   - With `VERIFY_KEEP_APP=1` it does not stop or start an app that is running, and does
     everything else as usual. The runner sets it when the dev command already reloaded
     every changed file. Write the skill's `reloads` file for that, as "What a second `up`
@@ -255,7 +255,7 @@ At the other levels, write the scripts below into `bin/` and make each one execu
     its file and name. `bin/verify affected` lists those in changed files.
 - Both scripts finish in a few seconds: `bin/verify` stops one after 30 s. Time
   `bin/verify uncovered` once before recorders start, because every recorder runs it.
-  Matching a whole file with a pattern such as `(.|\n)*` can take minutes.
+  Avoid slow whole-file matches such as `(.|\n)*`.
 
 ### Rules for every helper
 
@@ -279,9 +279,8 @@ A driver helper that keeps state keeps it per `$VERIFY_SESSION`.
 
 Each account signs in once per run, through the real sign-in screen. A feature starts from
 fresh app state but keeps that login, and only the features about signing in go through the
-sign-in screen themselves. Signing in on every feature took half of the example app's drive
-time. An emulator or a fresh browser is a new device on every run, and a sign-in provider
-can ask a new device for more than the password: Clerk emails a code to the account. Before
+sign-in screen themselves. Sign-in providers may treat an emulator or a fresh browser as
+a new device on every run and ask for more than a password. Clerk emails a code. Before
 you build the environment, make sure the test account signs in with only what the run
 holds. When it cannot, ask me for an account that can. When the sign-in provider has an API
 for users and the checkout already holds its key, the environment creates the test account
@@ -327,19 +326,18 @@ For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
   ownership check of `cleanup.sh` skips defunct processes.
 - `launch.sh` builds the app and installs it once per run. It keeps the built APK under
   `.cache/`, named by a hash of the files the native build reads, so a later run only
-  installs it: the example app build took 4.5 minutes. An app with a development client, such as
-  Expo, gets its debug build and its bundler (Metro) on a port of the run, which the
-  emulator reaches through `adb reverse`. The client opens the bundle through its own URL
+  installs it. An app with a development client, such as Expo, gets its debug build
+  and its bundler (Metro) on a port of the run. The emulator reaches that port through
+  `adb reverse`. The client opens the bundle through its own URL
   scheme, `exp+<slug>://expo-development-client/?url=<bundler URL>`, not through the app's
   scheme. `expo prebuild` writes `android/` and edits `package.json`: build in a copy of the
   app, or put `package.json` back after the build.
 - In a project with another driven surface, the phone side is a part of its own. What the
   points above give `launch.sh` and `doctor.sh` goes into `bin/start-phone.sh`, with the
   sign-in, and each phone feature carries `# needs: phone`. The run has one emulator, so each also
-  carries the same `# shares: phone: <the state>` line and they take turns. The phone side
-  of the example app takes 2 minutes to start.
+  carries the same `# shares: phone: <the state>` line and they take turns.
 - A recipe step puts its taps and checks into one flow, `maestro.sh flow <name> <<'EOF'`.
-  Each `maestro.sh` call takes 5 to 7 s to start, and a check inside a flow about 0.2 s.
+  This avoids starting Maestro for each tap or check.
 - A session helper starts each feature. It stops the app, deletes the app's own data but
   not its login, and starts the app. React Native apps keep AsyncStorage in `databases`,
   MMKV in `files/mmkv`, and caches in `cache` and `app_webview`. `react-native-keychain` and
@@ -405,8 +403,8 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 
   For Maestro:
   - A field the keyboard covers is not found: `hideKeyboard` after `inputText`.
-  - `tapOn` waits for the screen to settle, 2 to 3 s on an emulator. `assertVisible` and
-    `extendedWaitUntil` return as soon as the element is there.
+  - `tapOn` waits for the screen to settle. `assertVisible` and `extendedWaitUntil` return
+    as soon as the element is there.
   - A `when:` condition is checked once, not waited for. To get past screens that may or may
     not appear, such as a browser's first-run screens, loop with
     `repeat: { while: { notVisible: ... } }`.

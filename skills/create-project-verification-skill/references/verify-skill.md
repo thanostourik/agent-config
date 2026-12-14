@@ -335,10 +335,9 @@ wait_for 10 api GET /notes?title=verify-create-note-1
   absent. While a dialog is open or closing, the page behind it is hidden from role
   queries, so a wait for `detached` or `hidden` passes at once, while the item is still on
   screen.
-- Do a multi-step UI action in one driver call (one Playwright `run-code` with several
-  actions and their waits): every call costs about a second. Act through `run-code` only.
-  The Playwright CLI's `click` and `press` wait 6 to 10 s for the network to go quiet, and
-  do not wait for the element.
+- Use Playwright `run-code` for all actions. Group a multi-step action and its waits in
+  one call. The Playwright CLI's `click` and `press` wait for the network to go quiet
+  and do not wait for the element.
 - Use stable handles: roles and accessible names, data attributes, routes, prompt strings.
   Never coordinates or tab order. The helper calls and traps of this project are in
   `PROJECT.md`.

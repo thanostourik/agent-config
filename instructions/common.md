@@ -39,10 +39,11 @@
   client/employer names) or references to unrelated repos, projects, or URLs—even when they came up
   in conversation as inspiration or examples. Describe the requirement or pattern directly, and use
   generic placeholders (`example.com`, `/path/to/file`) when an example is needed.
-- Keep temporary files, review reports, ledgers, verification evidence and handoffs in
-  `.scratch/` at the repository root. If Git doesn't already ignore it, create
-  `.scratch/.gitignore` containing `*`. Never commit scratch files.
-- Keep HTML previews beside their plans. Ignore `*.html` in `.plans/.gitignore`.
+- Keep temporary files, review reports, ledgers, verification evidence, handoffs and
+  standalone HTML documents in `.scratch/` at the repository root. If Git doesn't already
+  ignore it, create `.scratch/.gitignore` containing `*`. Never commit scratch files.
+- Name standalone HTML documents `YYYY-MM-DD-short-slug.html`. Keep each plan's HTML
+  preview beside it, replacing `.md` with `.html`. Ignore `*.html` in `.plans/.gitignore`.
 
 ## Coding preferences
 
@@ -92,8 +93,8 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 
 ### Branches and commits
 
-- Branch before the first file you create or edit. A plan, a scratch note, or a one-line fix all
-  count as changes. On main, only read and answer questions.
+- On main, only read, answer questions, or write files Git already ignores.
+  Branch before creating or editing any other file, even for a plan or a one-line fix.
 - Branch name format: `<prefix>/ISSUE-123-short-name`, with prefix `feature/`, `fix/`, or `chore/`.
   Omit the issue id when there is none.
 - Commit after each working step and push immediately.
