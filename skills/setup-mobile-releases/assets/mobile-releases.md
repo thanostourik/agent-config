@@ -1,26 +1,60 @@
 # Mobile releases
 
-We release the app from GitHub, and Expo hosts it. There are no automatic releases.
+We release the app with a command on our own machine, and Expo hosts the builds and updates.
+Nothing is released automatically.
+
+## Before your first release
+
+You need Node.js 22 or newer, pnpm, the [GitHub CLI](https://cli.github.com/), push access to
+`main` and access to the app's Expo project. Sign in once:
+
+```sh
+gh auth login
+pnpm dlx eas-cli@28.3.1 login
+```
 
 ## Make a release
 
-1. On GitHub, open **Actions > Mobile release > Run workflow** and keep the branch on `main`.
-2. Choose the inputs and run it.
+Start on `main`, without local changes and up to date with GitHub:
 
-| Input | Meaning |
-|---|---|
-| `bump` | Which part of the version goes up |
-| `delivery` | `auto` sends an update when the native app is unchanged and otherwise makes a build. `runtime` always makes a build |
-| `channel` | `preview` for testing, `production` for everyone |
-| `platform` | `android`, `ios` or `both` |
+```sh
+git switch main
+git pull
+pnpm mobile:release
+```
 
-A finished run creates a Git tag and a GitHub Release with links to Expo.
+This makes a patch release for Android testers. Add options for anything else:
+
+```sh
+pnpm mobile:release --bump minor
+pnpm mobile:release --bump minor --platform both
+pnpm mobile:release --platform ios --delivery runtime
+pnpm mobile:release --channel production
+```
+
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `--bump` | `patch`, `minor`, `major` | `patch` | Which part of the version goes up |
+| `--delivery` | `auto`, `runtime` | `auto` | `auto` sends an update when the native app is unchanged and otherwise makes a build. `runtime` always makes a build |
+| `--channel` | `preview`, `production` | `preview` | `preview` for testing, `production` for everyone |
+| `--platform` | `android`, `ios`, `both` | `android` | Which phones get it |
+
+With npm, put `--` before the options: `npm run mobile:release -- --bump minor`.
+
+The command commits the new version to `main`, for example `chore(release): v1.5.0`, and
+pushes it. Then it builds or updates, and creates the Git tag and a GitHub Release with links
+to Expo. A build can take a while, and the command waits for it.
 
 ## Promote to production
 
-Test the preview release on a phone. Then open **Actions > Mobile promote to production**,
-enter its tag, such as `v1.4.0`, and run it. Production gets the same source with the
-production settings.
+Test the preview release on a phone. Then promote its tag:
+
+```sh
+pnpm mobile:promote v1.5.0
+```
+
+Production gets the same code with the production settings. Add `--delivery runtime` to force
+a new build. You do not have to be on `main`, and your local files stay untouched.
 
 ## Install
 
@@ -30,19 +64,63 @@ update" reach installed apps on their own, after the app is started twice. Relea
 
 ## Versions
 
-- The release, such as `1.4.0`, goes up every time.
+- The release, such as `1.5.0`, goes up every time.
 - The runtime, such as `4`, goes up with each new build. Updates reach only apps with the
   same runtime.
 
-Both are shown in the app. The release workflow fills in `mobile-release.json` while it runs,
-so do not change that file for a release.
+Both are shown in the app. The command fills in `mobile-release.json` and the version in
+`package.json`, so do not change them for a release.
+
+## Builds for development
+
+For work on native code, make a development build in the app folder:
+
+```sh
+pnpm dlx eas-cli@28.3.1 build --profile development --platform android
+```
+
+Do not run `eas build` or `eas update` for preview or production. They skip the version and
+runtime checks. Use `pnpm mobile:release --delivery runtime` to force a build.
 
 ## When something goes wrong
 
-- **A run failed:** nothing was released. Fix the cause and run the workflow again. Do not
-  install a build that has no GitHub Release.
-- **An update is bad:** in the app folder, run `npx eas-cli update:rollback <group ID>`. The
-  ID is the last part of the Update link in the release. Then fix it on `main` and release
-  again.
-- **A build is needed although `auto` sends an update:** run Mobile release with
-  `delivery: runtime`. This is needed after registering an iPhone or when a build expired.
+**A release or promotion stopped or failed.** Fix the cause, such as a missing sign-in, and run
+the same command again. It finishes the same version and does not repeat what already worked.
+It uses the version's own commit, even if `main` has newer ones. Do not install a build that
+has no GitHub Release.
+
+**"... is unfinished and was started with ...".** An earlier release did not finish. Run
+`pnpm mobile:release` without options to finish it, then start yours.
+
+**The unfinished version can never work**, for example because its code does not build. On
+`main`, remove the `release` part from `mobile-release.json`, commit that with the fix, push
+and release again. The broken version's number is skipped.
+
+**"Another release is running".** Wait for it. If that run was killed, its lock stays on
+GitHub. Make sure that the run is really over, remove the lock and run your command again:
+
+```sh
+git push origin --delete refs/mobile-release/lock
+```
+
+**"GitHub refused the push to main".** Either someone pushed meanwhile, so run `git pull` and
+try again, or a rule protects `main`. Then someone who may push to `main` has to release.
+Nothing was built or released.
+
+**An update is bad.** In the app folder, run
+`pnpm dlx eas-cli@28.3.1 update:rollback <group ID>`. The ID is the last part of the Update
+link in the release. Then fix it on `main` and release again.
+
+**A build is needed although `auto` sends an update.** Use `--delivery runtime`. This is needed
+after registering an iPhone or when a build expired.
+
+## GitHub Actions
+
+Releasing from your machine does not need GitHub Actions. The pushed commit, the tag and the
+GitHub Release can still start this repository's other workflows, like any other push.
+
+**Actions > Mobile release** and **Actions > Mobile promote to production** run the same
+commands on GitHub for people who cannot release from their machine. Choose **Run workflow**
+and keep the branch on `main`. They sign in to Expo with the `EXPO_TOKEN` repository secret and
+to GitHub with the built-in token. Both workflow files can be deleted without affecting the
+commands.

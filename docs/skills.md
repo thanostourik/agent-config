@@ -48,7 +48,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 
 | Skill | What it does |
 |---|---|
-| `setup-mobile-releases` | Gives an Expo app two manual GitHub workflows, one that releases a version and one that promotes a tested preview version to production. Expo hosts the builds and over-the-air updates, without the app stores. Modes: setup, audit (changes nothing) and update. It never starts a release. |
+| `setup-mobile-releases` | Gives an Expo app two commands that run locally, one that releases a version and one that promotes a tested preview version to production. Optional GitHub workflows run the same commands. Expo hosts the builds and over-the-air updates, without the app stores. Modes: setup, audit (changes nothing) and update. It never starts a release. |
 
 Its `scripts/check-app-config.mjs` checks, without contacting Expo, that versions and
 runtimes reach the app config and that a new version alone does not force a new build. It

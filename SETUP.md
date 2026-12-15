@@ -56,9 +56,10 @@ file or link at the reported path. The script leaves it in place.
 
 ## Mobile releases
 
-The `setup-mobile-releases` skill needs Node.js 22 or newer, Git and pnpm. The first release
-of each app also needs an Expo account, and iOS needs a paid Apple Developer account. The
-skill lists those steps for the app it sets up.
+The `setup-mobile-releases` skill needs Node.js 22 or newer, Git and the app's package
+manager. A machine that releases an app also needs the GitHub CLI, signed in with
+`gh auth login`, and an Expo account. iOS needs a paid Apple Developer account. The skill
+lists the sign-in and account steps for the app it sets up.
 
 ## Android verification
 
