@@ -27,12 +27,17 @@ function input(name, allowed) {
 }
 
 function run(command, args, options = {}) {
-  return execFileSync(command, args, {
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'inherit'],
-    maxBuffer: 64 * 1024 * 1024,
-    ...options,
-  });
+  try {
+    return execFileSync(command, args, {
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'inherit'],
+      maxBuffer: 64 * 1024 * 1024,
+      ...options,
+    });
+  } catch ({ message }) {
+    // Node prints the original error with the command's output, and EAS output contains download links.
+    throw new Error(message);
+  }
 }
 
 const git = (...args) => run('git', args).trim();

@@ -49,6 +49,7 @@ const eas = {
       buildProfile: flag('--profile'),
       runtime: { version: runtime[platform] },
       app: { slug: 'example', ownerAccount: { name: 'owner' } },
+      artifacts: { applicationArchiveUrl: 'https://example.com/install.apk' },
     }));
     state.builds.unshift(...builds);
     reply(builds);
@@ -221,6 +222,7 @@ try {
     failures.set({ failBuild: 'ios', failStatus });
     const result = failures.run('release', { PLATFORM: 'both', DELIVERY: 'runtime' });
     expectOutcome(`a build that ends as ${failStatus} fails the run`, result, ['Error:']);
+    expectEqual('the log has no download link', result.output.includes('install.apk'), false);
   }
   failures.set({ failBuild: null });
   expectEqual('a failed run records no release', failures.readState().releases.length, 1);

@@ -89,8 +89,9 @@ try {
   expect(!cli?.requireCommit, 'eas.json: cli.requireCommit blocks builds with a filled-in mobile-release.json');
   const preview = await check(previewName);
   const production = await check(productionName);
-  for (const key of Object.keys(preview)) {
-    expect(preview[key] !== production[key], `preview and production share the same ${key}`);
+  expect(preview.channel !== production.channel, 'preview and production share a channel');
+  if (preview.package === production.package || preview.bundle === production.bundle) {
+    console.log('Note: preview and production share an app identifier, so a phone can hold only one of them.');
   }
 } finally {
   writeFileSync(releaseFile, original);

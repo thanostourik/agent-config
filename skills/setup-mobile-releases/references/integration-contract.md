@@ -65,7 +65,9 @@ The config must be dynamic (`app.config.ts` or `app.config.js`) and:
   apps use `APP_VARIANT` with `development`, `preview` or `production`. Each variant has its
   own name, Android package, iOS bundle identifier and `scheme`, so all three can be
   installed side by side. An existing app keeps its variable and its identifiers, because a
-  changed identifier makes a different app on the phone.
+  changed identifier makes a different app on the phone. Preview and production may share
+  one identifier, for example when sign-in or push notifications are registered to it. A
+  phone then holds only one of them.
 - fall back to the development variant when the variable is unset, and throw for an unknown value.
 - set `updates.url` and `extra.eas.projectId` from the linked EAS project.
 - keep the version, runtime, commit, date and other per-release values out of `extra` and
