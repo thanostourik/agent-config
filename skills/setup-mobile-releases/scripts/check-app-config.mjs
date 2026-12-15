@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const usage = 'Usage: node check-app-config.mjs <app folder> [preview profile] [production profile]';
 const [appArgument, previewName = 'preview', productionName = 'production'] = process.argv.slice(2);
@@ -11,7 +11,9 @@ const appDir = resolve(appArgument);
 const releaseFile = join(appDir, 'mobile-release.json');
 const original = readFileSync(releaseFile, 'utf8');
 const { build: buildProfiles, cli } = JSON.parse(readFileSync(join(appDir, 'eas.json'), 'utf8'));
-const { createFingerprintAsync } = createRequire(join(appDir, 'package.json'))('expo/fingerprint');
+const requireFromApp = createRequire(join(appDir, 'package.json'));
+const expoCli = join(dirname(requireFromApp.resolve('expo/package.json')), 'bin/cli');
+const { createFingerprintAsync } = requireFromApp('expo/fingerprint');
 const platforms = ['android', 'ios'];
 const problems = [];
 
@@ -27,7 +29,7 @@ function readProfile(name) {
 }
 
 function readConfig(env) {
-  const output = execFileSync('node', [join(appDir, 'node_modules/expo/bin/cli'), 'config', '--json'], {
+  const output = execFileSync('node', [expoCli, 'config', '--json'], {
     cwd: appDir,
     encoding: 'utf8',
     env: { ...process.env, ...env, EXPO_NO_DOTENV: '1' },

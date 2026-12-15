@@ -55,6 +55,29 @@ bundle. The workflow fills it in on the runner and never commits the result.
   both at `"0"`. An app that already counts runtimes commits the last one it used on each
   platform. The next native build then gets the number after it.
 
+## `fingerprint.config.js`
+
+`ignorePaths` keeps `mobile-release.json` out of the fingerprint, and `sourceSkips` keeps out
+the version and runtime. Which skips exist depends on the Expo SDK. List the ones the app
+has, from `<app>`:
+
+```sh
+node -p "Object.keys(require('expo/fingerprint').SourceSkips).filter(isNaN).join('\n')"
+```
+
+The fingerprint tool ignores names it does not know, so the shipped list can stay as it is.
+The app needs `ExpoConfigVersions` and `ExpoConfigRuntimeVersionIfString`. SDK 57 has no
+`EasJson`, `Easignore` or `AutolinkingConfigPaths`. There, any edit to `eas.json` or
+`.easignore` leads to a new build, which is safe. Upgrading the SDK also changes the
+fingerprint.
+
+When `package.json` holds the version, do not add it to `ignorePaths`. The app's own
+`package.json` needs no entry, because the fingerprint does not read its version. A
+`package.json` in another folder, such as the repository root, counts as a whole on SDK 57
+when the app config reads it. Ignoring it would also hide edits that matter to the native
+app. Instead, leave its version alone between releases, or move the version to
+`mobile-release.json`.
+
 ## App config
 
 The config must be dynamic (`app.config.ts` or `app.config.js`) and:
