@@ -49,6 +49,8 @@ bundle. The workflow fills it in on the runner and never commits the result.
   Leave the file alone after that. The tags move on without it.
 - To keep another version source, such as `package.json`, leave `version` out of the
   committed file and use `release.version ?? <that source>` in the app config.
+  In TypeScript, type the imported file with an optional `version`, because the
+  committed JSON has no `version` to infer.
 - Runtimes are strings that hold whole numbers, one sequence per platform. A new app keeps
   both at `"0"`. An app that already counts runtimes commits the last one it used on each
   platform. The next native build then gets the number after it.
