@@ -50,12 +50,9 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 |---|---|
 | `setup-mobile-releases` | Gives an Expo app two manual GitHub workflows, one that releases a version and one that promotes a tested preview version to production. Expo hosts the builds and over-the-air updates, without the app stores. Modes: setup, audit (changes nothing) and update. It never starts a release. |
 
-Its folder has two scripts that check an app without contacting Expo:
-
-| Script | What it does |
-|---|---|
-| `scripts/check-app-config.mjs` | Checks that versions and runtimes reach the app config and that a new version alone does not force a new build. Needs the app's dependencies installed. |
-| `scripts/exercise-release.mjs` | Runs releases, promotions and failures against stand-ins for `eas` and `gh`. Needs Node.js and Git. |
+Its `scripts/check-app-config.mjs` checks, without contacting Expo, that versions and
+runtimes reach the app config and that a new version alone does not force a new build. It
+needs the app's dependencies installed.
 
 ## Verification
 

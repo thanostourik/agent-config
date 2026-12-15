@@ -59,18 +59,22 @@ another repository in it.
 
 ## Check the result
 
-None of these contact EAS or publish anything. `<skill>` is this skill's folder.
+Nothing here contacts EAS or publishes anything. `<skill>` is this skill's folder.
 
 ```sh
 node <skill>/scripts/check-app-config.mjs <app folder> [preview profile] [production profile]
-node <skill>/scripts/exercise-release.mjs <repository>/.github/scripts/mobile-release.mjs
 ```
 
-The first needs the app's dependencies installed. It fills in `mobile-release.json` for a
+It needs the app's dependencies installed. It fills in `mobile-release.json` for a
 moment and restores it, so do not edit that file meanwhile. It confirms that version and
 runtimes reach the app config and that a new version alone does not change the native
-fingerprint. The second runs releases, promotions and failures against stand-ins for `eas`
-and `gh` in a temporary folder.
+fingerprint.
+
+If the project already has fakes for `eas` and `gh`, put them first on `PATH` and run
+`mobile-release.mjs` with them in a temporary clone: a first release, an update and a
+promotion. Never run it with the real commands, because it publishes. Without fakes, leave
+the release flow for the first real release. Do not add tests or fakes to the repository
+unless the user asks.
 
 Then run `actionlint` on both workflows if it is available, and the repository's type check.
 EAS environment variables, credentials and real builds stay unchecked until the first
