@@ -514,25 +514,7 @@ reserve_percent() {
   [[ "$percent" =~ ^[0-9]+$ ]] && ((percent < 100)) && echo "$percent" || echo 20
 }
 
-meminfo() { awk -v key="$1:" '$1 == key { print int($2 / 1024) }' /proc/meminfo; }
-
 can_queue() { [[ -r /proc/meminfo ]] && command -v flock > /dev/null; }
-
-# Inactive file pages count as free: the kernel drops that page cache before it kills anything in the cgroup.
-cgroup_limits() {
-  local path=$1 dir limit used inactive
-  [[ "$path" == /* && "$path" != *..* ]] || return 0
-  while [[ -n "$path" ]]; do
-    dir=/sys/fs/cgroup$path limit="" used=""
-    read -r limit 2> /dev/null < "$dir/memory.max"
-    read -r used 2> /dev/null < "$dir/memory.current"
-    if [[ "$limit" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ ]]; then
-      inactive=$(awk '$1 == "inactive_file" { print $2 }' "$dir/memory.stat" 2> /dev/null)
-      echo "$path $(((limit - used + ${inactive:-0}) / 1048576)) $((limit / 1048576))"
-    fi
-    path=${path%/*}
-  done
-}
 
 # The grep drops a PID from another PID namespace, whose cgroup would be some other process's.
 # It prints the parent: the container's own cgroup holds that one container's limit, not the room for new ones.
@@ -545,17 +527,108 @@ container_cgroup() {
   path=$(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2> /dev/null | grep -F "$id") && echo "${path%/*}"
 }
 
+# One process per waiter checks every lock without forking once per slot.
 rooms() {
-  local percent path free limit own=" "
-  percent=$(reserve_percent)
-  echo "host $(meminfo MemAvailable) $(($(meminfo MemTotal) * percent / 100)) 1"
-  while read -r path free limit; do
-    own+="$path "
-    echo "$path $free $((limit * percent / 100)) 1"
-  done < <(cgroup_limits "$(sed -n 's/^0:://p' /proc/self/cgroup)")
-  while read -r path free limit; do
-    [[ "$own" == *" $path "* ]] || echo "$path $free $((limit * percent / 100)) 0"
-  done < <(cgroup_limits "$(cat "$cache/container-cgroup" 2> /dev/null)")
+  python3 - "$room_pool" "$(reserve_percent)" "$browser_mb" "${1:-}" "${2:-}" <<'PY'
+import fcntl
+import os
+from pathlib import Path
+import sys
+import time
+
+pool, percent, browser, ticket, size = sys.argv[1:]
+pool = Path(pool)
+cache = Path(os.environ["VERIFY_SKILL"]) / ".cache"
+own = next((line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::")), "")
+container = cache / "container-cgroup"
+docker = container.read_text().strip() if container.exists() else ""
+
+
+def memory():
+    info = dict(line.split()[:2] for line in Path("/proc/meminfo").read_text().splitlines())
+    yield "host", int(info["MemAvailable:"]) // 1024, int(info["MemTotal:"]) // 1024, True
+    seen = set()
+    for path in (own, docker):
+        while path.startswith("/") and ".." not in path and path not in seen:
+            seen.add(path)
+            group = Path("/sys/fs/cgroup" + path)
+            name, path = path, path.rsplit("/", 1)[0]
+            try:
+                limit = (group / "memory.max").read_text().strip()
+                if not limit.isdigit():
+                    continue
+                used = int((group / "memory.current").read_text())
+                stats = dict(line.split() for line in (group / "memory.stat").read_text().splitlines())
+            except OSError:
+                continue
+            free = int(limit) - used + int(stats.get("inactive_file", 0))
+            yield name, free // 1048576, int(limit) // 1048576, path_in_runner(name)
+
+
+def path_in_runner(name):
+    return name == own or own.startswith(name + "/")
+
+
+if not ticket:
+    for name, free, limit, local in memory():
+        print(name, free, limit * int(percent) // 100, int(local))
+    sys.exit()
+
+
+def participants():
+    for entry in pool.glob("ticket-*"):
+        try:
+            with entry.open() as handle:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    record = handle.read().split()
+                    if len(record) >= 2:
+                        yield record
+                else:
+                    entry.unlink()
+        except FileNotFoundError:
+            continue
+
+
+def admit():
+    active = []
+    for state, value, *group in participants():
+        if state == "wait" and int(value) < int(size):
+            return False
+        if state == "run":
+            active.append((float(value), group[0] if group else ""))
+    now = time.monotonic()
+    for probe in pool.glob("probe-*"):
+        if time.time() - probe.stat().st_mtime < 20:
+            active.append((now, probe.read_text().strip()))
+        else:
+            probe.unlink()
+    if not active:
+        return True
+    for name, free, limit, local in memory():
+        recent = sum(now - start < 20 and (name == "host" or group == name or group.startswith(name + "/"))
+                     for start, group in active)
+        if free - (recent + 1) * int(browser) * local < limit * int(percent) // 100:
+            return False
+    return True
+
+
+parent = os.getppid()
+with (pool / ".lock").open("a") as lock:
+    while os.getppid() == parent and parent != 1:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if admit():
+            if size == "0":
+                (pool / ("probe-" + ticket)).write_text(own)
+                (pool / ticket).unlink()
+            else:
+                (pool / ticket).write_text(f"run {time.monotonic()} {own}")
+            sys.exit()
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        time.sleep(0.5)
+sys.exit(1)
+PY
 }
 
 # A limit that up did not measure counts the copy's whole stack, as the machine saw it.
@@ -567,34 +640,6 @@ has_room() {
     [[ -n "$stack" ]] && mb=$(stack_mb "$name")
     ((free - count * (mb + own * browser_mb) >= reserve)) || return 1
   done < <(rooms)
-}
-
-# Runs under the pool's lock. A slot started in the last 20 s has not shown up in free memory yet, so each counts a browser's worth.
-# A feature waits while one of a drive with fewer features waits too, so a fix loop does not queue behind a long drive.
-admit() {
-  local holder=$1 size=$2 entry other started pid recent=0 running=0
-  echo "$size" > "$room_pool/wait-$holder"
-  for entry in "$room_pool"/wait-*; do
-    [[ -f "$entry" ]] || continue
-    kill -0 "${entry##*/wait-}" 2> /dev/null || { rm -f "$entry"; continue; }
-    read -r other 2> /dev/null < "$entry" || continue
-    [[ "$size" =~ ^[0-9]+$ && "$other" =~ ^[0-9]+$ ]] && ((other < size)) && return 1
-  done
-  for entry in "$room_pool"/slot-*; do
-    read -r started pid 2> /dev/null < "$entry" || continue
-    if kill -0 "$pid" 2> /dev/null; then
-      running=$((running + 1))
-    elif ((started < EPOCHSECONDS - 20)); then
-      rm -f "$entry"
-      continue
-    fi
-    ((started >= EPOCHSECONDS - 20)) && recent=$((recent + 1))
-  done
-  if ((running + recent)); then
-    has_room $((recent + 1)) "" || return 1
-  fi
-  rm -f "$room_pool/wait-$holder"
-  echo "$EPOCHSECONDS $holder" > "$room_pool/slot-$holder"
 }
 
 alone_waiting() {
@@ -656,10 +701,18 @@ hold_share() {
 }
 
 take_room() {
-  local holder=$1 size=${2:-}
+  local size=${1:-0} id
   can_queue || return 0
-  mkdir -p "$room_pool"
-  until (flock 9 && admit "$holder" "$size") 9> "$room_pool/.lock"; do sleep 1; done
+  mkdir -p "$room_pool" || return 1
+  read -r id < /proc/sys/kernel/random/uuid || return 1
+  ticket=ticket-$id
+  {
+    flock 9 || return 1
+    exec 4> "$room_pool/$ticket" || return 1
+    flock 4 || return 1
+    echo "wait $size" >&4
+  } 9> "$room_pool/.lock"
+  rooms "$ticket" "$size"
 }
 
 others_running() {
@@ -692,7 +745,13 @@ run_feature() {
   start=$SECONDS
   hold_copy "$(grep -q '^# alone' "$skill/features/$feature.sh" && echo alone)"
   hold_share "$(group_of "$feature")"
-  take_room "$BASHPID" "$total"
+  local ticket=""
+  take_room "$total" || {
+    exec 4>&- 6>&- 7>&-
+    rm -rf "$cache/drive/.lock-$feature"
+    echo "verify: could not reserve room for $feature" >&2
+    return 1
+  }
   local waited=$((SECONDS - start))
   start=$SECONDS
   rm -rf "$dir" "$cache/evidence/$feature"
@@ -702,17 +761,17 @@ run_feature() {
   part=$(header "$feature" needs)
   if [[ -n "$part" ]]; then
     # The start script runs without fd 8, so a server it starts cannot keep the lock.
-    (flock 8 2> /dev/null; "$skill/bin/start-$part.sh" 8>&-) > "$dir/log" 2>&1 < /dev/null 6>&- 7>&- 8> "$cache/drive/.start-$part-$VERIFY_RUN_ID" || status=$?
+    (flock 8 2> /dev/null; "$skill/bin/start-$part.sh" 8>&-) > "$dir/log" 2>&1 < /dev/null 4>&- 6>&- 7>&- 8> "$cache/drive/.start-$part-$VERIFY_RUN_ID" || status=$?
     ((status)) && { echo "Start $part" > "$dir/step"; echo "bin/start-$part.sh" > "$dir/error"; }
     start=$SECONDS
   fi
   if ((status == 0)); then
     VERIFY_RUNNER=$$ VERIFY_FEATURE=$feature VERIFY_SESSION=$feature VERIFY_DIR=$dir EVIDENCE=$cache/evidence/$feature \
-      timeout -k 30 "$limit" bash "$skill/bin/lib.sh" "$skill/features/$feature.sh" > "$dir/log" 2>&1 < /dev/null 6>&- 7>&-
+      timeout -k 30 "$limit" bash "$skill/bin/lib.sh" "$skill/features/$feature.sh" > "$dir/log" 2>&1 < /dev/null 4>&- 6>&- 7>&-
     status=$?
   fi
-  exec 6>&-
-  rm -f "$room_pool/slot-$BASHPID"
+  exec 4>&- 6>&-
+  [[ -z "$ticket" ]] || rm -f "$room_pool/$ticket"
   echo $((SECONDS - start)) > "$dir/seconds"
   echo "$status" > "$dir/status"
   line_of "$feature" "$lane" > "$run/line-$feature"
@@ -1028,7 +1087,7 @@ case $command in
   down)
     down_env "$@" || exit ;;
   room)
-    take_room "$$" ;;
+    take_room ;;
   list)
     for feature in $(all_features); do printf '%s: %s\n' "$feature" "$(summary_of "$feature")"; done ;;
   lint)
