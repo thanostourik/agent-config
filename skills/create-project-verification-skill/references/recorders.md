@@ -198,9 +198,8 @@ record the area again.
   otherwise costs five minutes. When your shell tool takes a time limit of its own, also
   give every call that runs no drive 2 minutes: a command that waits for input, such as a
   `cat` with no file, is not stopped by the `timeout` in front of another command.
-- For a product defect, add `# known failure: <step label>` to the recipe's header. Never
-  weaken or drop a check to get past it: checking only the response when the stored result
-  is wrong hides the defect. Keep the check, last in its step.
+- Follow "When a drive fails" for the defect id, final step and exact
+  `known_failure` condition. Never weaken or drop the assertion.
 - A helper can have a defect, or a helper or stub cannot yet return the data or the failure
   a step needs. Fix it when the fix is small and cannot break other features, and name it
   in your result. Write a copy and move it over the helper with `mv`: other drives are

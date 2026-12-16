@@ -294,9 +294,9 @@ wait_for 10 api GET /notes?title=verify-create-note-1
   - `# deadline: <seconds>` when the whole feature needs longer than 180 s. Give it at
     least one and a half times its time in a `verify all` pass. The runner marks a pass
     that used two thirds of its deadline.
-  - `# known failure: <step label>` for a product defect already reported. Its failure then
-    reads `known failure at "<step label>"`. Report that line as it is, with no new
-    diagnosis.
+  - `# known failure: <defect-id> | <final step label>` for one reported defect.
+    See "When a drive fails" for the exact check. Report an unexpected pass for
+    review. Keep the marker until confirmed, with no extra run for that purpose.
 
   First give the feature its own tenant, account, key, workspace, schema, prefix or data
   folder. Mark it `# shares` or `# alone` only when the clash remains.
@@ -445,7 +445,14 @@ to the next line. The failure is one of:
   own APIs or setup, inside the run's environment. Missing seed data is not a blocker.
 - **Product defect:** the app contradicts supported expected behavior. Fix the code when it
   is part of the task. Otherwise report it, leave the recipe failing, and add
-  `# known failure: <step label>` to its header. Put that check last, so it hides no other.
+  one marker such as `# known failure: date-one-day-early | Check saved date`.
+  Put the assertion last in that final step. Only after a successful read,
+  use `if [[ "$saved" == "$yesterday" ]]; then known_failure date-one-day-early; fi`
+  followed by the normal assertion `[[ "$saved" == "$today" ]]`. Use a short
+  lowercase id with digits or hyphens. Never match log text or excuse every
+  incorrect value. A different failure still fails. Split independent defects
+  into separate recipes. A legacy step-only marker grants no exemption. Convert
+  it only with evidence of the exact result during a normal run.
 - **Uncertain expectation:** report what you saw and the decision that is missing. Never
   rewrite an expectation just to pass.
 

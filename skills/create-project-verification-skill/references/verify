@@ -398,8 +398,15 @@ cited_nowhere() {
 check_expects() {
   awk '
     /^step "/ { label = $0; sub(/^step "/, "", label); sub(/".*$/, "", label); steps[label] }
+    /^# known failure: / { marker = substr($0, 18); markers++ }
     /^# expects:/ { line = substr($0, 12); expects[++n] = line }
     END {
+      if (markers > 1) print "split blocking defects into separate recipes"
+      if (marker ~ / [|] /) {
+        split(marker, parts, / [|] /)
+        if (parts[1] !~ /^[a-z0-9][a-z0-9-]*$/ || parts[2] != label || !label)
+          print "known failure needs a defect id and the final step label"
+      }
       for (i = 1; i <= n; i++) {
         line = expects[i]; at = index(line, " -> ")
         if (!at) { print "expects line has no \" -> \": " line; continue }
@@ -729,13 +736,18 @@ line_of() {
   status=$(cat "$dir/status") seconds=$(cat "$dir/seconds")
   [[ -e "$dir/step" ]] && step=$(cat "$dir/step")
   [[ -e "$dir/result" ]] && result=$(head -n 1 "$dir/result")
+  local marker
+  marker=$(header "$feature" "known failure")
   local tail="" intent="" limit server="" errors=$cache/evidence/$1/server-errors.txt
   grep -q -x cleanup-failed "$dir/result" 2> /dev/null && tail="; clean up failed"
   [[ -s "$errors" ]] && server="; server errors: $(head -n 1 "$errors" | cut -c 1-160) ($errors)"
   [[ -s "$dir/intent" ]] && intent=" ($(head -c 160 "$dir/intent"))"
   if ((status == 0)) && [[ "$result" == pass ]]; then
     local slow="" step_slow
-    ((seconds > budget)) && slow=", slow: over ${budget}s, split or speed it up"
+    if [[ -n "$marker" ]]; then
+      slow=", unexpected pass: review known failure"
+    fi
+    ((seconds > budget)) && slow+=", slow: over ${budget}s, split or speed it up"
     step_slow=$(awk '/^== / && match($0, /\(at ([0-9]+)s\)$/) { t = substr($0, RSTART + 4, RLENGTH - 6) + 0; if (label != "" && t - start > 10) { out = out sep "\"" label "\" " (t - start) "s"; sep = ", " }; label = ($0 ~ /^== Clean up/) ? "" : substr($0, 4, index($0, ":") - 4); start = t } END { printf "%s", out }' "$dir/log" 2> /dev/null)
     [[ -n "$step_slow" ]] && slow+=", steps over 10 s: $step_slow"
     limit=$(cat "$dir/deadline")
@@ -747,7 +759,14 @@ line_of() {
     echo "$feature: timeout after ${seconds}s at \"$step\" ($dir/log$where)$server$tail"
   else
     verdict="fail"
-    header "$feature" "known failure" | grep -q -x -F "$step" && verdict="known failure"
+    if ((status == 86)) && [[ "$result" == fail && -z "$tail" && -s "$dir/defect" ]]; then
+      local defect
+      defect=$(cat "$dir/defect")
+      if [[ "$marker" == "$defect | $step" &&
+            "$(sed -n 's/^step "\([^"]*\)".*/\1/p' "$skill/features/$feature.sh" | tail -1)" == "$step" ]]; then
+        verdict="known failure"
+      fi
+    fi
     local command said
     command=$(head -n 1 "$dir/error" 2> /dev/null | cut -c 1-120)
     said=$(sed -e '/^== Clean up/,$d' -e 's/\x1b\[[0-9;]*m//g' "$dir/log" | awk '/^== / { error = ""; open = 0; next } /^### Error/ { error = ""; open = 1; next } /^###/ || (open && !NF && error != "") { open = 0 } open && NF && !/^Call log:/ { sub(/^[[:space:]-]+/, ""); error = error (error == "" ? "" : " ") $0 } END { printf "%s", error }' | cut -c 1-300)

@@ -146,6 +146,10 @@ selection after repairs. An error or incomplete discovery never proves a clean u
   unclear. Fix the environment when `doctor.sh` stops the run. Never run
   `bin/verify all`. When no live work is needed, finish with the static checks.
 
+Treat step-only known failures as unconfirmed. When their feature runs, use the
+new skill's exact defect rule. Report unexpected passes for review without
+removing the marker or driving the recipe again just to investigate it.
+
 Repair two things before the PR:
 
 - A driven feature that fails.
