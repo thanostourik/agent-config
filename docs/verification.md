@@ -51,7 +51,7 @@ The skill drives the app through `bin/verify`:
 |---|---|
 | `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
-| `bin/verify affected [--dry] [--base <ref>]` | Runs recipes edited by the branch plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
+| `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
@@ -66,11 +66,29 @@ QA repository—and runs it before the agent calls the work done.
 
 ## Keep up with this repository
 
-When the generator here changes, run `./sync --apply`, then run
-`/maintain-project-verification-skill` in each project. A script copies the updated
-shipped files into the project and converts old recipes; the agent only handles the
-project-specific items the script lists. Upgrading does not record uncovered features—run
-`/verify-<app> full` when you want to fill coverage gaps.
+After updating the generator, run `./sync --apply` to install the new skills.
+Developers running a project's committed verification skill need only the project
+and its dependencies.
+
+- Run `/maintain-project-verification-skill` in a project to upgrade it.
+- Run `/maintain-project-verification-skill all` from anywhere for the host's local
+  projects. Without a project list it searches below the current folder.
+  Supply folders to limit the search, for example
+  `/maintain-project-verification-skill all ./apps ./services`.
+
+Batch mode groups worktrees, duplicate clones and skills in the same repository.
+It skips upgrades already underway and continues past blocked projects. The final
+report links each project's PR. A current project needs no PR.
+
+Maintenance checks local helpers and configuration and runs static checks first.
+Reporting changes and verified source-reference repairs can finish without starting
+the app. Live discovery, changed behavior, helper checks and runner checks still
+use the app. A startup change must also prove the environment can be reused.
+
+Recipes point to application functions. Tests and documentation supply examples
+during planning. Use `/verify-<app> full` to discover and record missing behaviors.
+A known defect only excuses the specific result identified in the final step.
+Unexpected passes are flagged for review during the ordinary run.
 
 ## Companion QA repository
 
@@ -92,7 +110,7 @@ next to the app checkout that holds the verification skill and its recipes.
    worktrees too. If the app repository has its own `verify-<app>` skill, that one is
    used instead.
 5. After the generator here changes, run `/maintain-project-verification-skill` from the
-   QA repository.
+   QA repository or include it in a batch.
 
 To also keep attribution off the client's PRs, see
 [Hide agent work from clients](configuration.md#hide-agent-work-from-clients).

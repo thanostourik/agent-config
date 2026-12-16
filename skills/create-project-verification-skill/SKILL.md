@@ -245,9 +245,9 @@ At the other levels, write the scripts below into `bin/` and make each one execu
   function a screen runs when the user acts (event handlers such as `handleDelete`, form
   submits). For a project without a UI, it prints each handler method behind an entry
   point. It searches the source, like `entrypoints.sh`, in every surface that script lists.
-  - Name an inline handler (`onClick={() => remove(id)}`) after its element's label or test
-    id, such as `Delete button`. Never use a line number: it changes whenever the file
-    shifts.
+  - For inline actions, list the enclosing named component. Describe each distinct
+    action in the planned behaviors and recipe checks. Never invent a function name
+    from a button label, test id or line number.
   - A screen can get a handler from a hook or a parent
     (`const { start } = useDeviceControl()`). List it under the screen's file too. A search
     for `const handle...` alone misses it.
@@ -511,7 +511,8 @@ Every recipe waits on the environment in every run.
      trap.
    - Write the setup helpers several features need, such as signing in as each role,
      creating an account with a role, provisioning a subscription or workspace, adding a
-     member, or reading the run's mail.
+     member, or reading the run's mail. Share repeated navigation, waits for usable
+     controls and isolated temporary directory setup too. Keep business checks in recipes.
    - Write the fixture helper for each row several features insert directly, such as a
      user (the Data section's rule for such rows), before any recorder writes that insert
      into a recipe.
