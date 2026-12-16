@@ -173,6 +173,8 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 ## New projects
 
 - Use pnpm: scaffold with `pnpm create <x>` and install with `pnpm install`.
+- When creating an Expo mobile app, use the `setup-mobile-releases` skill. For an existing
+  app, follow the repository's instructions.
 
 ## TypeScript
 

@@ -54,6 +54,13 @@ items that sync installed (`AGENTS.md`, `hooks.json`, `mcp_config.json` and
 Each link should print `LINK` or `OK`. If you see `SKIP`, inspect the existing
 file or link at the reported path. The script leaves it in place.
 
+## Mobile releases
+
+The `setup-mobile-releases` skill needs Node.js 22 or newer, Git and the app's package
+manager. A machine that releases an app also needs the GitHub CLI, signed in with
+`gh auth login`, and an Expo account. iOS needs a paid Apple Developer account. The skill
+lists the sign-in and account steps for the app it sets up.
+
 ## Android verification
 
 For projects that use Maestro on Linux, install Java 17 or newer, `socat` and

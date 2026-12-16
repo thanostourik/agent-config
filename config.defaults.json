@@ -51,6 +51,7 @@
         "extended_round_budget": "5"
       }
     },
+    "setup-mobile-releases": { "enabled": true },
     "squash-merge-pr": { "enabled": true },
     "t3-fan-out": { "enabled": true },
     "takeover": { "enabled": true },
