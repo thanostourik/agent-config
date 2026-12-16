@@ -55,7 +55,9 @@ A promotion of a forced build also builds, because the tag's runtime is newer th
 - `mobile-release.json` on `main` holds the current version, the runtimes and, under `release`,
   the options and plan of the last release.
 - Each GitHub Release holds its channel, delivery, runtime, fingerprint and Expo links, in a
-  hidden comment above the table. Editing the rest of the notes is safe.
+  hidden comment above the table. Editing the notes around that block is safe. When the
+  current version's release has lost the comment, the script stops before it sends anything
+  and asks for the comment back.
 - A version with a `release` key but no matching GitHub Release is unfinished. Commit messages
   play no part in this.
 - EAS holds the builds and updates. Their message names the tag, channel and commit, which is
@@ -70,7 +72,8 @@ Run the same command again, or the command without options. It finishes the same
   release.
 - It keeps finished builds, waits for running ones and does not publish an update twice. Only
   what failed or is missing runs again.
-- It refuses options that differ from the ones the version was started with.
+- It refuses options that differ from the ones the version was started with. The workflow form
+  always sends every input, so a retry there needs the same inputs or **Re-run jobs**.
 
 Stopping with Ctrl+C is safe. Started builds continue on Expo, and the next run picks them up.
 A failed promotion works the same way. It keeps its plan in the GitHub Release.

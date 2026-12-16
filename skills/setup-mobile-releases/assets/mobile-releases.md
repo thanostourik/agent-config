@@ -45,6 +45,9 @@ The command commits the new version to `main`, for example `chore(release): v1.5
 pushes it. Then it builds or updates, and creates the Git tag and a GitHub Release with links
 to Expo. A build can take a while, and the command waits for it.
 
+You can edit the notes of a GitHub Release, but keep the hidden comments that start with
+`<!-- mobile-release:` and the table between them. The next release reads them.
+
 ## Promote to production
 
 Test the preview release on a phone. Then promote its tag:
@@ -92,9 +95,23 @@ has no GitHub Release.
 **"... is unfinished and was started with ...".** An earlier release did not finish. Run
 `pnpm mobile:release` without options to finish it, then start yours.
 
-**The unfinished version can never work**, for example because its code does not build. On
-`main`, remove the `release` part from `mobile-release.json`, commit that with the fix, push
-and release again. The broken version's number is skipped.
+**Give up a version that can never work**, for example because its code does not build. A
+retry builds the same commit, so a fix on `main` does not reach it. On `main`, remove the
+`release` part from `mobile-release.json`, commit that with the fix, push and release again.
+The broken version's number is skipped. If a promotion cannot work, just release a fixed
+version and promote that one.
+
+**"... lost its hidden mobile-release comment".** Someone replaced the release notes. Put the
+comments and the table back from a copy of the old notes. Without a copy:
+
+1. Check on Expo that the version's builds and updates are there. Keep its tag and GitHub
+   Release as they are.
+2. On `main`, remove the `release` part from `mobile-release.json`, then commit and push that.
+3. Add `--delivery runtime` to the next release on the same channel and platforms. The command
+   no longer knows which build those phones have, so it needs a new one.
+
+That version can no longer be promoted, so promote the next one. If it was already in
+production, add `--delivery runtime` to that promotion too.
 
 **"Another release is running".** Wait for it. If that run was killed, its lock stays on
 GitHub. Make sure that the run is really over, remove the lock and run your command again:
@@ -124,3 +141,6 @@ commands on GitHub for people who cannot release from their machine. Choose **Ru
 and keep the branch on `main`. They sign in to Expo with the `EXPO_TOKEN` repository secret and
 to GitHub with the built-in token. Both workflow files can be deleted without affecting the
 commands.
+
+To retry a failed run, use **Re-run jobs**, or start a new run with the same inputs. The form
+sends its defaults too, so a run with other values is refused.
