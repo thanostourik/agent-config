@@ -623,9 +623,13 @@ def cpu_limit(now, running):
 
 def blocked_by():
     active = []
+    behind_peer = False
     for state, value, *group in participants():
-        if state == "wait" and int(value) < int(size):
-            return "priority"
+        if state == "wait":
+            if int(value) < int(size):
+                return "priority"
+            if value == size and group and int(group[0]) < order:
+                behind_peer = True
         if state == "run":
             active.append((float(value), group[0] if group else ""))
     now = time.monotonic()
@@ -637,6 +641,8 @@ def blocked_by():
     limit = cpu_limit(now, len(active))
     if limit is not None and len(active) >= limit:
         return "cpu"
+    if behind_peer:
+        return "order"
     if not active:
         return None
     for name, free, limit, local in memory():
@@ -647,7 +653,8 @@ def blocked_by():
     return None
 
 
-waits = dict(cpu=0, memory=0, priority=0, lock=0)
+order = int((pool / ticket).read_text().split()[2])
+waits = dict(cpu=0, memory=0, priority=0, lock=0, order=0)
 parent = os.getppid()
 with (pool / ".lock").open("a") as lock:
     while os.getppid() == parent and parent != 1:
@@ -661,7 +668,7 @@ with (pool / ".lock").open("a") as lock:
                 (pool / ticket).unlink()
             else:
                 (pool / ticket).write_text(f"run {time.monotonic()} {own}\n")
-                print(waits["cpu"], waits["memory"], waits["priority"], waits["lock"])
+                print(waits["cpu"], waits["memory"], waits["priority"], waits["lock"], waits["order"])
             sys.exit()
         fcntl.flock(lock, fcntl.LOCK_UN)
         start = time.monotonic()
@@ -750,7 +757,9 @@ take_room() {
     flock 9 || return 1
     exec 4> "$room_pool/$ticket" || return 1
     flock 4 || return 1
-    echo "wait $size" >&4
+    local order=$EPOCHSECONDS
+    [[ -z ${2:-} ]] || order=$((order - 30))
+    echo "wait $size $order" >&4
   } 9> "$room_pool/.lock"
   rooms "$ticket" "$size"
 }
@@ -783,10 +792,13 @@ run_feature() {
   mkdir -p "$cache/drive"
   local lock_start=$EPOCHREALTIME
   take_lock "$feature" || { mkdir -p "$dir"; echo "another verify kept $feature busy too long" > "$dir/error"; echo 1 > "$dir/status"; echo 0 > "$dir/seconds"; echo 1 > "$dir/deadline"; return; }
-  hold_copy "$(grep -q '^# alone' "$skill/features/$feature.sh" && echo alone)"
-  hold_share "$(group_of "$feature")"
+  local alone="" group
+  grep -q '^# alone' "$skill/features/$feature.sh" && alone=alone
+  group=$(group_of "$feature")
+  hold_copy "$alone"
+  hold_share "$group"
   local ticket="" lock_end=$EPOCHREALTIME
-  take_room "$total" > "$run/waits-$feature" || {
+  take_room "$total" "$alone$group" > "$run/waits-$feature" || {
     exec 4>&- 6>&- 7>&-
     rm -rf "$cache/drive/.lock-$feature"
     echo "verify: could not reserve room for $feature" >&2
@@ -799,6 +811,7 @@ run_feature() {
   mkdir -p "$dir" "$cache/evidence/$feature"
   echo "$limit" > "$dir/deadline"
   echo "$waited" > "$dir/waited"
+  cp "$run/waits-$feature" "$dir/waits"
   part=$(header "$feature" needs)
   if [[ -n "$part" ]]; then
     # The start script runs without fd 8, so a server it starts cannot keep the lock.
@@ -981,8 +994,8 @@ drive() {
   if ((waited)); then
     awk '
       $1 == "locks" { locks += $3 - $2; next }
-      { cpu += $1; memory += $2; priority += $3; locks += $4 }
-      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f\n", cpu, memory, priority, locks }
+      { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5 }
+      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f\n", cpu, memory, priority, locks, order }
     ' "$run"/waits-*
   fi
   for lane in "$run"/lane-failed-*; do

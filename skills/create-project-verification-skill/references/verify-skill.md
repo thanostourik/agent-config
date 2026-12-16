@@ -174,7 +174,9 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
 - On Linux, runs sharing `$XDG_RUNTIME_DIR/verify-room` (or `/tmp/verify-$UID/verify-room`
   without that variable) share a queue automatically. It needs Python 3 and `flock`.
   File locks track waiters and running features across PID namespaces. Smaller drives
-  get the next available slots first. An empty queue always admits one feature.
+  get the next available slots first. For equal drive sizes, the oldest requests go
+  first. A `# alone` or `# shares` request counts as 30 seconds older so the next
+  feature in its group can start sooner. An empty queue always admits one feature.
 - Each new feature must leave 20% of memory free by default. Change the reserve with
   `VERIFY_RESERVE=<percent>` or `~/.config/verify/reserve`. The host and each cgroup
   memory limit above the runner or its Docker containers must have room. Inactive file
@@ -188,7 +190,8 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   local concurrency limits still apply. `--jobs` limits the individual drive's main
   workers. Extra lanes also compete for shared slots.
 - The summary totals wait time across features, including simultaneous waits for
-  CPU, memory, smaller drives and locks. Pass times exclude those waits.
+  CPU, memory, smaller drives (`priority`), locks and equal-sized drives (`order`).
+  Pass times exclude those waits.
 - Lanes run on the production build. `# alone` features take them from one queue, longest
   first. `verify up --lanes N` keeps exactly N. A drive also starts lanes itself, up to the
   number in the skill's `lanes` file, when both hold:
