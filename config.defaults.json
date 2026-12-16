@@ -1,6 +1,7 @@
 {
   "skills": {
     "bro": { "enabled": true },
+    "catch-up": { "enabled": true },
     "create-jira-issue": {
       "enabled": true,
       "defaults": { "assignee": "none" }
