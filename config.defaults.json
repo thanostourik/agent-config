@@ -52,12 +52,7 @@
       }
     },
     "squash-merge-pr": { "enabled": true },
-    "t3-fan-out": {
-      "enabled": true,
-      "defaults": {
-        "provider": "claudeAgent", "model": "claude-opus-5-5", "effort": "high"
-      }
-    },
+    "t3-fan-out": { "enabled": true },
     "takeover": { "enabled": true },
     "tourik": { "enabled": true },
     "with-verification": { "enabled": true }
