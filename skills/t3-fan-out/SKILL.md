@@ -13,16 +13,13 @@ a decision that the user or the issues haven't made, ask the user.
 
 ## Models
 
-A thread uses the provider, model, and effort the user names for it, for example
-"ISSUE-123 on Codex gpt-6-astra xhigh, the rest default". For each unspecified
-field, use provider `{{defaults.provider}}`, model `{{defaults.model}}`, and
-effort `{{defaults.effort}}`.
+By default, let T3 inherit this thread's provider, model, and effort.
 
-Before starting anything, call `orchestrator_capabilities` and check every
-combination you will use: the provider instance, the model id, and the effort
-value in that model's effort option (its id differs by provider: `effort`,
-`reasoningEffort`, `reasoning_effort`, ...). If one does not exist, ask the
-user which to use instead.
+The user can override these settings for all tasks or individual tasks.
+Before starting, check overrides with `orchestrator_capabilities` to resolve
+the provider instance, model ID, and the model's effort option and values.
+Keep compatible inherited settings for anything the user leaves unspecified.
+If the requested choice is unavailable or ambiguous, ask the user.
 
 ## Start
 
@@ -33,7 +30,7 @@ Start one thread per task with `t3_thread_launch`:
   branch: "<branch>", startFromOrigin: true}`. This gives the thread its own
   worktree on a new branch, cut from the remote's main branch. You name the
   branch.
-- `modelSelection`: `{instanceId, model, options}` from the Models check.
+- For overrides only, set `modelSelection` to `{instanceId, model, options}`.
 - `message`: the first prompt.
 
 The thread cannot see this conversation, so the first prompt holds:
@@ -105,10 +102,10 @@ When the user asks for delegates, each task runs as a delegate of this thread.
 The sections above apply, with these differences:
 
 - **Start:** one `delegate_task` per task, with `title`, `task` (the first
-  prompt), `isolation: "worktree"`, `mode: "async"`,
-  `target: {providerInstanceId, model, options}`, and its own
-  `clientRequestId`. After an error, retry with the same `clientRequestId`.
-  Keep each returned `taskId` and `childThreadId`.
+  prompt), `isolation: "worktree"`, `mode: "async"`, and its own
+  `clientRequestId`. For overrides only, set `target` to
+  `{providerInstanceId, model, options}`. After an error, retry with the same
+  `clientRequestId`. Keep each returned `taskId` and `childThreadId`.
 - **Branch:** a delegate's worktree starts on a `t3/...` branch at your current
   local commit. So the first prompt begins with: `git fetch origin`, then
   `git switch -c <branch> origin/<main branch>`, with the branch you named.
