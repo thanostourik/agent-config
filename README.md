@@ -45,7 +45,7 @@ Agents start most skills when the task fits. To run a manual skill, type
 
 | Group | Skills |
 |---|---|
-| Pull requests | `file-pr`, `modernize`, `takeover`, `tourik`, `squash-merge-pr` |
+| Pull requests | `file-pr`, `catch-up`, `modernize`, `takeover`, `tourik`, `squash-merge-pr` |
 | Reviews | `peer-review` and its [CLI](bin/peer-review), `peer-review-loop`, `depatch` |
 | Planning and writing | `grill-me`, `html-communication`, `draftie`, `bro` |
 | Coordination and tickets | `t3-fan-out`, `create-jira-issue`, `foblet-jira` |
