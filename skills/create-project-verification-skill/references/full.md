@@ -9,9 +9,8 @@ gives.
 
 1. Run `bin/areas > .cache/areas.txt`. When the recipes of an area start with another name
    than the file gives that area, because the area was renamed when the skill was
-   generated, give the area that name in the file. Then write the expectation list of each
-   area that has none, or whose tests or docs changed
-   ([Expectation lists](#expectation-lists)).
+   generated, give the area that name in the file. Refresh its expectation list
+   and map changed inputs as described under [Expectation lists](#expectation-lists).
 2. Run `verify all`, which brings the run up on the production build. Then run
    `verify uncovered`. Check each not-driven reason it prints against the Header rules:
    recipes keep reasons that were written under older rules.
@@ -53,10 +52,12 @@ splitting shared test files per test) and matching doc headings via `bin/harvest
 - Review the one-line summary it prints; adjust a single area by hand with
   `bin/harvest '<its words>' <its test files> <its docs> > .cache/expect/<area>.txt` only
   when an area's tests or docs live under unusual names it missed.
-- Every line left is a behavior that a recipe must cite in an `# expects:` line, usually
-  one of the area's, else the recipe of another area that drives it. `verify uncovered
-  <area>` lists each line no recipe cites, so recorders never search for behavior and never
-  skip it.
+- Refresh lists for changed tests or docs with `bin/brief --harvest --force`.
+  Revisit changed test bodies even if their titles stayed the same. For each
+  changed or missing map, run the planner below. Reuse existing recipe steps.
+  `verify uncovered` lists unmapped inputs and planned cases with no corresponding
+  behavior and step. Repair missing cases only. Test titles and headings stay in
+  the cache. A fresh clone runs the committed recipes without this cache.
 
 ## Recorders
 

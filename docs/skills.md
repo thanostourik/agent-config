@@ -64,8 +64,13 @@ These install to Claude Code, Codex, Grok, Cursor, and Antigravity, not to OpenC
 |---|---|
 | `create-project-local-stack` | *Manual.* Writes `local-stack/` in a project: one command that starts everything the app needs, either for local development (`up`) or isolated for agents (`up --app --stubs --name <name>`). |
 | `create-project-verification-skill` | *Manual.* Generates the project's `verify-<app>` skill. Modes: default (records every feature), `quick` (sets up the environment and one starter recipe), and `add <surface>` (adds another surface, such as a phone app, to an existing verify skill). |
-| `maintain-project-verification-skill` | *Manual.* Upgrades a project's `verify-<app>` skill after the generator here changes (copies updated shipped files and converts old recipes). Does not record uncovered features; use `/verify-<app> full` for that. |
+| `maintain-project-verification-skill` | *Manual.* Upgrades the current project's verification skill. Use `all [folders...]` from anywhere to upgrade several projects. [Batch maintenance](verification.md#keep-up-with-this-repository) explains discovery and reporting. |
 | `with-verification` | Add "with verify" or "with verification" to any request. The agent finds the project's `verify-<app>` skill (or its companion QA repository) and runs it before calling the work done. |
+
+The maintenance skill's bundled `discover [folders...]` helper lists local Git
+repositories with tracked verification skills, once per origin or shared Git
+directory. It prints one JSON record per repository or inaccessible folder and
+makes no changes.
 
 ## Scripts
 
