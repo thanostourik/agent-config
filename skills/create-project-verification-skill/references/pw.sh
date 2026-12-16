@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # pw.sh <playwright-cli command> [args]: the Playwright CLI in this feature's browser session ($VERIFY_SESSION).
 # Every session of a run is a context of its own (cookies, storage) in one shared browser. `pw.sh open [url]` attaches
-# one; every run-code function ends by loading a hidden frame of the page's origin, so the CLI stops waiting for requests
-# at once. Output is raw on stdout; a failed call prints its "### Error" text on stderr and exits 1, so the error reaches the
+# one. Keep each action and its wait for the result in one run-code call. Output is raw on stdout.
+# A failed call prints its "### Error" text on stderr and exits 1, so the error reaches the
 # feature's log even when the caller pipes or discards stdout. A call that runs over $VERIFY_PW_TIMEOUT seconds (default 90)
 # is stopped and fails, so a wait that never ends costs a minute, not the caller's whole limit. The Playwright version is in
 # ../pw-version.
@@ -22,7 +22,7 @@ fi
 session=$VERIFY_RUN_ID-$VERIFY_SESSION
 limit=${VERIFY_PW_TIMEOUT:-90}
 cli_in() {
-  (cd "$cache/pw-out" && timeout -k 5 "$limit" node "$cli" -s="$1" "${@:2}" 2>&1)
+  (cd "$cache/pw-out" && PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 timeout -k 5 "$limit" node "$cli" -s="$1" "${@:2}" 2>&1)
   local status=$?
   ((status == 124 || status == 137)) && printf '### Error\npw.sh: the call ran over %s s and was stopped (VERIFY_PW_TIMEOUT sets the limit)\n' "$limit"
   return "$status"
@@ -57,7 +57,7 @@ endpoint() {
 
 args=("$@")
 if [[ ${1:-} == run-code ]]; then
-  args=(run-code "async page => { page.setDefaultTimeout(30000); try { return await ($2)(page); } finally { await page.evaluate(() => { const frame = document.createElement('iframe'); frame.hidden = true; frame.src = '/favicon.ico?verify-settle=' + Date.now(); document.body.append(frame); }).catch(() => {}); } }" "${@:3}")
+  args=(run-code "async page => { page.setDefaultTimeout(30000); return await ($2)(page); }" "${@:3}")
 fi
 start=$(date +%s.%N)
 if [[ ${1:-} == open ]]; then
