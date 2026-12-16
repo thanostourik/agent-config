@@ -90,6 +90,11 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 - **References to the removed scripts**: remove them. A helper that reads the old runner's
   files, such as an `observe.sh` reading `.cache/drive/<feature>/steps/`, reads
   `$VERIFY_DIR/log` and `$EVIDENCE` instead.
+- **Replace test and documentation references**: follow the behavior into application
+  code. Preserve its wording and step while replacing the source with the real file
+  and function. Use the enclosing named component for inline handlers. Correct
+  `actions.sh` if it invents names. Report ambiguous references and leave them for
+  review. Never guess or drop a check. Keep old test selection until converted.
 - **`# touches:`**: start subagents (in T3 Code `delegate_task` with `mode: "async"`,
   otherwise your tool's own subagent), each with up to 6 features and this prompt:
 

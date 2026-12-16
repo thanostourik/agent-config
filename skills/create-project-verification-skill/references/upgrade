@@ -151,6 +151,8 @@ stale=$(grep -l -E 'steps\.sh|drive\.sh|rec\.sh|find\.sh|maintain-verify|\.cache
 [[ -n "$stale" ]] && todo+=("Remove references to the removed scripts in: $(echo $stale).")
 mapfile -t joined < <(grep -l -E '\$PWD/\$\{?(evidence|EVIDENCE)' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename)
 ((${#joined[@]})) && todo+=("These recipes join \$PWD to an evidence path, which is absolute now: ${joined[*]}.")
+legacy=$("$skill/bin/reach" --legacy)
+[[ -z "$legacy" ]] || todo+=("Replace test and documentation references with production functions, preserving each behavior and step:"$'\n'"$legacy")
 mapfile -t empty < <(grep -L -E '^# touches:[[:space:]]*[^[:space:]]' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename | sed 's/\.sh$//')
 ((${#empty[@]})) && todo+=("Fill '# touches:' from the source of: ${empty[*]}.")
 mapfile -t bare < <(grep -l -E '^# alone[[:space:]]*$' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename | sed 's/\.sh$//')

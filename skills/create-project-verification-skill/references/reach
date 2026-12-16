@@ -75,7 +75,7 @@ def app_roots():
     return roots
 
 
-roots = app_roots()
+roots = {} if sys.argv[1:] in (["--legacy"], ["--actions"]) else app_roots()
 texts = {}
 depths = {}
 
@@ -326,9 +326,10 @@ def unmatched(changed=None, edited=()):
                for path in subprocess.check_output(
                    ["git", "-C", checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                    text=True).split("\0") if path]
+    filenames = {pathlib.Path(p).name for p in changed or ()}
     for feature, cited in citations:
         for file, name in sources(cited):
-            if changed is not None and feature not in edited and not any(matches(path, file) for path in changed):
+            if changed is not None and feature not in edited and pathlib.Path(file).name not in filenames:
                 continue
             if pathlib.Path(file).suffix not in CODE or TESTS.search(file):
                 continue
@@ -370,6 +371,8 @@ def references_only(path, base, gaps):
             if not refs or any(pathlib.Path(f).suffix not in CODE or TESTS.search(f) for f, _ in refs):
                 return False
     for kind, name, file in gaps:
+        if kind == "expectation" and name.startswith(pathlib.Path(path).stem + " "):
+            return False
         if kind == "action" and any(matches(file, f) and n == name for line in before.splitlines()
                                     if (ref := reference(line)) for f, n in sources(ref.group(1))):
             return False
@@ -398,6 +401,22 @@ def check_changes(work, base):
         if references_only(path, base, gaps):
             print(feature)
 
+
+if sys.argv[1:] == ["--legacy"]:
+    for feature, cited in citations:
+        if any(TESTS.search(file) or file.lower().endswith(PROSE) for file, _ in sources(cited)):
+            print(feature, cited, sep="\t")
+    sys.exit()
+
+if sys.argv[1:] == ["--actions"]:
+    covered = {(file, name) for _, cited in citations for file, name in sources(cited)}
+    for line in sorted(set(sys.stdin)):
+        if not line.strip():
+            continue
+        name, file = line.rstrip("\n").split("\t")
+        if not any(matches(file, f) and n == name for f, n in covered):
+            print("action", name, file, sep="\t")
+    sys.exit()
 
 if sys.argv[1:] == ["--citations"]:
     for found in unmatched():

@@ -78,10 +78,12 @@ names, and report every feature `blocked: no isolation`. Otherwise:
 3. When the feature of the change passes, run `verify affected` once. It checks what is
    near the change, and prints each feature's summary line as soon as that feature
    finishes, as `[<done>/<total>] <line>`. It drives:
-   - the features whose recipe the change edited or added;
+   - new or edited recipes, except validated changes only to source references in
+     `# expects:` and paths in `# touches:`. Repair missing files and functions
+     reported by `affected`, including references left behind by a rename, then retry;
    - the features that check the edited code. For each changed line, `verify affected`
      finds the function, handler, component or query the line sits in. A feature checks
-     that code when one of its `# expects:` lines cites it, or cites a unit test of it.
+     that code when one of its `# expects:` lines cites it, or a legacy line cites its unit test.
      When more than five features do, it drives the five whose behaviors share most
      words with the edit, and names the others.
 
@@ -156,8 +158,8 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   - entry points (routes, screens, commands) that no feature's `# covers:` line names, with
     the count covered;
   - actions `bin/actions.sh` prints that no `# expects:` line cites by file and name;
-  - lines of an area's expectation list (`.cache/expect/<area>.txt`) that no recipe of that
-    area cites.
+  - planned behaviors missing from the assigned recipe or step, and harvested
+    examples still needing a plan. These checks use the local planning cache.
 
   With an area of `.cache/areas.txt`, it lists only that area's. It ends with every reason
   an `# expects:` line is marked not driven, most used first, with the count of its lines
@@ -206,9 +208,9 @@ ports, keys):
 # Create a note from the browser, and confirm it is saved.
 # touches: web/src/NoteEditor.tsx server/routes/notes.ts
 # covers: /notes/new, POST /api/notes
-# expects: a new note opens an empty editor (web/test/editor.test.ts: opens blank) -> Open editor
-# expects: a saved note is stored with its title (README.md: ## Notes) -> Save note
-# expects: a blank title is refused (web/test/editor.test.ts: rejects blank title) -> not driven: the form blocks the submit natively
+# expects: a new note opens an empty editor (NoteEditor.tsx: NoteEditor) -> Open editor
+# expects: a saved note is stored with its title (notes.ts: saveNote) -> Save note
+# expects: a blank title is refused (NoteEditor.tsx: handleSave) -> not driven: the form blocks the submit natively
 
 cleanup() { notes delete --prefix verify-create-note- || true; }
 
@@ -236,16 +238,11 @@ wait_for 10 api GET /notes?title=verify-create-note-1
 - `# expects: <behavior> (<source>) -> <step label>` comes once for every behavior the
   docs, the tests or the request state for this feature: what it does, its errors, limits
   and side effects. Join several labels with `, `.
-  - `<source>` is the behavior's line in the expectation list of the feature or its area
-    (`.cache/expect/`), without the `- `, such as `web/test/editor.test.ts: opens blank` or
-    `README.md: ## Notes`.
-  - A behavior taken from the source code cites its file and function instead, as
-    `<file name>: <function>` (`NoteEditor.tsx: handleSave`). `verify uncovered` counts an
-    action covered only when a line names both.
-  - Cite the function that produces the behavior, by its name in the code, never by a
-    label of your own such as `BLE getFile`. `verify affected` drives the feature when a
-    change edits the function it cites, and finds that function only by this name.
-    `verify lint` lists the lines whose name the code does not have.
+  - Cite the application file and actual function that produces the behavior, such
+    as `NoteEditor.tsx: handleSave`. Use the enclosing named component for an inline
+    handler. State what the user does in the behavior. Include the relative path
+    when filenames repeat. `verify affected` uses that reference to select recipes.
+    Keep test names and documentation headings in temporary planning files only.
   - A behavior that several functions produce cites each, joined with `, `
     (`notes.py: add, store.py: save`).
 - Each behavior gets one line, in the recipe whose step drives it. A recipe that only
@@ -277,7 +274,7 @@ wait_for 10 api GET /notes?title=verify-create-note-1
   - Read the feature's tests and docs for them before writing steps. Read each test's
     body, not only its name. The expectation list holds one line per test, but a test that
     checks several cases, such as a loop over rejected values or one date at each edge of a
-    period, gives one `# expects:` line per case, each citing that test.
+    period, gives one `# expects:` line per case, each citing production code.
   - Then always take the rest from the source, one behavior per line, never merged, for
     every branch some input can reach: each field and its validation message, each button and what it does, each state (empty,
     loading, filtered, paging, editing, error, limit), each error response, each
@@ -305,6 +302,12 @@ wait_for 10 api GET /notes?title=verify-create-note-1
   folder. Mark it `# shares` or `# alone` only when the clash remains.
 
 ### Steps
+
+Share repeated sign-in, menu navigation, readiness waits and isolated temporary
+directory setup in project helpers. Wait for a usable control or a successful
+response. A missing spinner alone proves nothing. Keep business assertions in
+each recipe. Exercise changed helpers through representative callers, including
+a cold start. Leave unrelated recipes alone.
 
 - Write each locator from a snapshot of the real screen, and each check from one real API
   response. Never write them from the source alone: names and response shapes read from

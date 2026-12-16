@@ -373,11 +373,6 @@ lint() {
     [[ -z "$part" || -x "$skill/bin/start-$part.sh" ]] || report "'# needs: $part' has no executable bin/start-$part.sh"
     grep -q '^step ' "$file" || report "no step"
     grep -n '^step ' "$file" | grep -v -E '^[0-9]+:step "[^"]*" "[^"]+"' | sed "s/^\([0-9]*\):.*/$feature: step on line \1 has no sentence of what it proves (step \"<label>\" \"<action and expected result>\")/" | grep . && problems=1
-    if [[ -f "$cache/expect/$feature.txt" ]]; then
-      while IFS= read -r source; do
-        grep -q -F -- "$source" <(grep '^# expects:' "$file") || report "expects no line citing ($source) from .cache/expect/$feature.txt"
-      done < <(sed -n 's/^- \([^ ][^:]*: [^ ].*\)$/\1/p' "$cache/expect/$feature.txt")
-    fi
     while IFS= read -r problem; do report "$problem"; done < <(check_expects "$file")
     grep -n -E '(^|[^A-Za-z0-9_./-])sleep([[:space:]]|$)' "$file" | sed "s/^/$feature: bare sleep, use wait_for: line /" | grep . && problems=1
     grep -n 'waitForTimeout(' "$file" | sed "s/^/$feature: waitForTimeout, wait for the state instead: line /" | grep . && problems=1
@@ -444,25 +439,12 @@ uncovered_items() {
     comm -23 "$work/entrypoints" "$work/covered" | awk '{ print "entry point\t" $0 "\t" $0 }'
   fi
   if [[ -x "$skill/bin/actions.sh" ]]; then
-    cat "$skill"/features/*.sh 2> /dev/null | sed -n 's/^# expects:[[:space:]]*//p' > "$work/cited"
     listing actions.sh > "$work/actions.raw" || exit 2
-    sort -u "$work/actions.raw" | awk -F '\t' '
-      FILENAME == ARGV[1] { cited[++n] = $0; next }
-      {
-        base = $2; sub(/.*\//, "", base); word = "(^|[^A-Za-z0-9_$])" $1 "([^A-Za-z0-9_$]|$)"
-        for (i = 1; i <= n; i++) if (index(cited[i], base) && cited[i] ~ word) next
-        print "action\t" $1 "\t" $2
-      }' "$work/cited" -
+    "$skill/bin/reach" --actions < "$work/actions.raw" || exit 2
   fi
-  cat "$skill"/features/*.sh 2> /dev/null | grep '^# expects:' > "$work/cited"
-  for list in "$cache"/expect/*.txt; do
-    [[ -f "$list" ]] || continue
-    name=$(basename "$list" .txt)
-    [[ -f "$skill/features/$name.sh" ]] && continue
-    sed -n 's/^- \([^ ][^:]*: [^ ].*\)$/\1/p' "$list" | while IFS= read -r source; do
-      grep -q -F -- "$source" "$work/cited" || printf 'expectation\t%s\t%s\n' "$source" "$name"
-    done
-  done
+  if [[ -d "$cache/expect" ]]; then
+    "$skill/bin/brief" --coverage || exit 2
+  fi
 }
 
 # Every reason an '# expects:' line is marked not driven, most used first, with its features; of one area when $1 names it.
@@ -1032,8 +1014,16 @@ case $command in
     for feature in $(all_features); do printf '%s: %s\n' "$feature" "$(summary_of "$feature")"; done ;;
   lint)
     (($#)) || set -- $(all_features)
-    lint "$@" && echo "lint: ok"
-    result=$?
+    result=0
+    lint "$@" || result=1
+    if [[ -d "$cache/expect" ]]; then
+      "$skill/bin/brief" --coverage "$@" > "$work/missing" || exit 2
+      if [[ -s "$work/missing" ]]; then
+        cat "$work/missing"
+        result=1
+      fi
+    fi
+    ((result)) || echo "lint: ok"
     cited_nowhere "$@"
     exit $result ;;
   uncovered)
