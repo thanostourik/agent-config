@@ -56,9 +56,11 @@ The skill drives the app through `bin/verify`:
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
 
-All runs on the machine share a single queue. The queue keeps 20% of memory free (both on
-the host and inside any container or cgroup memory limit, such as a TourikOS world) and
-prioritizes smaller runs over larger ones.
+Independent Linux runs sharing a user runtime directory coordinate through file locks,
+even across PID namespaces. Smaller drives get priority. The queue checks the host and
+cgroup memory reserves (20% by default) and adjusts how many features can start based
+on CPU pressure. Running features continue uninterrupted. Without CPU pressure data,
+the memory checks and local job limits still apply. See the [runner's queue rules](../skills/create-project-verification-skill/references/verify-skill.md#commands).
 
 In any repository, you can add "with verify" (or "with verification") to a request. The
 `with-verification` skill then finds the project's `verify-<app>` skill—or its companion

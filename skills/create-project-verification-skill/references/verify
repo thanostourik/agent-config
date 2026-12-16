@@ -16,7 +16,7 @@
 # Every verify on the machine shares one queue: a feature starts only while VERIFY_RESERVE percent of memory
 # (default 20, or ~/.config/verify/reserve) stays free, with at least one feature running. That holds for the machine
 # and for every cgroup memory limit above the runner or the stack's Docker containers. A feature of a drive
-# with fewer features starts first.
+# with fewer features starts first. On Linux with CPU pressure data, the shared limit also follows CPU stalls.
 set -uo pipefail
 
 skill=$(cd "$(dirname "$0")/.." && pwd)
@@ -591,11 +591,41 @@ def participants():
             continue
 
 
-def admit():
+def cpu_limit(now, running):
+    state = pool / "cpu"
+    cores = os.cpu_count() or 1
+    lower = max(1, cores * 3 // 8)
+    upper = max(1, cores * 3 // 4)
+    limit = max(1, cores // 2)
+    if running:
+        try:
+            stamp, saved = state.read_text().split()
+            age = now - float(stamp)
+            limit = min(upper, max(lower, int(saved)))
+            if 0 <= age < 5:
+                return limit
+        except (FileNotFoundError, ValueError):
+            pass
+    try:
+        some = Path("/proc/pressure/cpu").read_text().splitlines()[0].split()
+        if some[0] != "some" or not some[1].startswith("avg10="):
+            return None
+        pressure = float(some[1].split("=")[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    if running and pressure >= 30:
+        limit = max(lower, limit - 1)
+    elif running and pressure < 10 and running >= limit - 1:
+        limit = min(upper, limit + 1)
+    state.write_text(f"{now} {limit}")
+    return limit
+
+
+def blocked_by():
     active = []
     for state, value, *group in participants():
         if state == "wait" and int(value) < int(size):
-            return False
+            return "priority"
         if state == "run":
             active.append((float(value), group[0] if group else ""))
     now = time.monotonic()
@@ -604,29 +634,39 @@ def admit():
             active.append((now, probe.read_text().strip()))
         else:
             probe.unlink()
+    limit = cpu_limit(now, len(active))
+    if limit is not None and len(active) >= limit:
+        return "cpu"
     if not active:
-        return True
+        return None
     for name, free, limit, local in memory():
         recent = sum(now - start < 20 and (name == "host" or group == name or group.startswith(name + "/"))
                      for start, group in active)
         if free - (recent + 1) * int(browser) * local < limit * int(percent) // 100:
-            return False
-    return True
+            return "memory"
+    return None
 
 
+waits = dict(cpu=0, memory=0, priority=0, lock=0)
 parent = os.getppid()
 with (pool / ".lock").open("a") as lock:
     while os.getppid() == parent and parent != 1:
+        start = time.monotonic()
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if admit():
+        waits["lock"] += time.monotonic() - start
+        reason = blocked_by()
+        if not reason:
             if size == "0":
                 (pool / ("probe-" + ticket)).write_text(own)
                 (pool / ticket).unlink()
             else:
-                (pool / ticket).write_text(f"run {time.monotonic()} {own}")
+                (pool / ticket).write_text(f"run {time.monotonic()} {own}\n")
+                print(waits["cpu"], waits["memory"], waits["priority"], waits["lock"])
             sys.exit()
         fcntl.flock(lock, fcntl.LOCK_UN)
+        start = time.monotonic()
         time.sleep(0.5)
+        waits[reason] += time.monotonic() - start
 sys.exit(1)
 PY
 }
@@ -741,18 +781,19 @@ run_feature() {
   limit=$(header "$feature" deadline)
   limit=${limit:-$deadline}
   mkdir -p "$cache/drive"
+  local lock_start=$EPOCHREALTIME
   take_lock "$feature" || { mkdir -p "$dir"; echo "another verify kept $feature busy too long" > "$dir/error"; echo 1 > "$dir/status"; echo 0 > "$dir/seconds"; echo 1 > "$dir/deadline"; return; }
-  start=$SECONDS
   hold_copy "$(grep -q '^# alone' "$skill/features/$feature.sh" && echo alone)"
   hold_share "$(group_of "$feature")"
-  local ticket=""
-  take_room "$total" || {
+  local ticket="" lock_end=$EPOCHREALTIME
+  take_room "$total" > "$run/waits-$feature" || {
     exec 4>&- 6>&- 7>&-
     rm -rf "$cache/drive/.lock-$feature"
     echo "verify: could not reserve room for $feature" >&2
     return 1
   }
   local waited=$((SECONDS - start))
+  echo "locks $lock_start $lock_end" >> "$run/waits-$feature"
   start=$SECONDS
   rm -rf "$dir" "$cache/evidence/$feature"
   mkdir -p "$dir" "$cache/evidence/$feature"
@@ -931,10 +972,19 @@ drive() {
   pids+=($!)
   wait
   trap - INT TERM
-  local waited=0
-  for feature in "$@"; do waited=$((waited + $(cat "$cache/drive/$feature/waited" 2> /dev/null || echo 0))); done
+  local waited=0 duration
+  for feature in "$@"; do
+    if read -r duration 2> /dev/null < "$cache/drive/$feature/waited"; then waited=$((waited + duration)); fi
+  done
   echo
   echo "Summary ($((SECONDS - started))s, $# features$( ((waited)) && echo ", ${waited}s of feature runs waiting for room on the machine"))"
+  if ((waited)); then
+    awk '
+      $1 == "locks" { locks += $3 - $2; next }
+      { cpu += $1; memory += $2; priority += $3; locks += $4 }
+      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f\n", cpu, memory, priority, locks }
+    ' "$run"/waits-*
+  fi
   for lane in "$run"/lane-failed-*; do
     [[ -f "$lane" ]] && echo "lane $(cat "$lane") did not start; its features ran on the main copy (see $cache/launch-$(cat "$lane").log)"
   done
