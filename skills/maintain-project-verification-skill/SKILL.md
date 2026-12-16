@@ -2,7 +2,7 @@
 name: maintain-project-verification-skill
 metadata:
   harness: "claude-code, codex, grok, cursor, gemini"
-description: "Use for /maintain-project-verification-skill, or when asked to update a repo's verify skill to the current generator, including skills from before recipes were scripts."
+description: "Use for /maintain-project-verification-skill, or when asked to update a repo's verify skill to the current generator, including old recipes. Add all to upgrade local projects from anywhere."
 disable-model-invocation: true
 ---
 
@@ -20,6 +20,48 @@ your reply and wait. Do not answer it yourself.
 
 `<generator>` below is `../create-project-verification-skill/` next to this skill's folder.
 
+## Choose the scope
+
+Without `all`, follow steps 1–4 in the current repository. With
+`/maintain-project-verification-skill all [folders...]`, coordinate the batch
+below from any directory. Never launch another batch from a worker.
+
+1. Explicit folders replace the default search. Otherwise take all local project
+   roots from the host (in T3 Code, page through `t3_project_list` for this
+   environment and take each `workspaceRoot`). With no project list use the
+   current directory. An empty list means no projects. Run this skill's
+   `discover` executable once with all roots as separate quoted arguments.
+   Each JSON line names a repository and its tracked verification skills or
+   a blocked folder. It groups worktrees and duplicate clones by repository.
+   A companion owns its recipes even when it covers several apps.
+2. Check active maintenance jobs and open upgrade PRs in each target before
+   starting. Use the target's own checkout and forge, or have the worker check
+   before editing. Link existing work and skip that repository. Preserve all
+   user work. For local-only repositories check local work and follow their
+   own delivery rules.
+3. Unless the user specifies otherwise, run up to two independent repositories
+   at once. Serialize repositories sharing a device, port or service, or when
+   isolation is uncertain. Give one agent per repository the target, skill
+   folders and instructions below. In T3 Code use `delegate_task` with that
+   target's project id and `isolation: "worktree"` when available. Otherwise
+   use a native agent with an isolated checkout. Without delegation, do the
+   same work sequentially in separate clean checkouts.
+
+   > Follow the target repository's instructions. Start on its latest default
+   > branch in an isolated checkout and branch before editing. If duplicate
+   > sibling clones confuse companion lookup, set the corresponding `APP_<NAME>`
+   > to the selected checkout for the run. Run steps 1–3 of
+   > this maintenance skill for every listed skill still present, passing each
+   > folder to the upgrade script. Use one pre-upgrade base. Run step 4 once
+   > for the repository. Never merge. Return the outcome, changes, checks,
+   > blocker if any and PR link if present.
+
+4. Continue past failures. Collect decisions the workers need together. Wait
+   for all results and give the search scope and one line per repository with
+   its changes, checks, status (updated, already current, in progress or
+   blocked) and PR link when available. Include discovery errors. Step 4's
+   single-project closing line applies to workers only in this mode.
+
 ## 1. Run the upgrade
 
 From the repository root, on a branch as the repo's conventions say, save the current
@@ -29,7 +71,7 @@ commit as the comparison base and run:
 <generator>/references/upgrade
 ```
 
-With several `verify-*` skills, ask which one and pass its folder. The script:
+Outside batch mode, with several `verify-*` skills, ask which one and pass its folder. The script:
 
 - copies the shipped files;
 - converts Markdown recipes into `features/<feature>.sh` scripts;
@@ -186,11 +228,10 @@ On every exit run `bin/verify down` only for environments this upgrade started.
 Commit and open one PR as the repository's conventions say when anything changed.
 For a clean no-op report already current and skip the PR.
 
-If step 3 was blocked before any required drive could run, still push the branch, open the
-PR as a draft, and run the static checks (`bin/verify lint`, `bin/verify uncovered`), but
+If step 3 was blocked, push any changes, open the PR as a draft when there are changes, and run the static checks (`bin/verify lint`, `bin/verify uncovered`), but
 keep `.cache/upgrade/` and do not write the completion report below. Reply briefly with:
 
-- the draft PR link and one line on what is committed;
+- the draft PR link if any and one line on what is committed;
 - the exact blocker;
 - what you need from the user to unblock step 3.
 
