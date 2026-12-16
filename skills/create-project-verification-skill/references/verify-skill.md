@@ -218,8 +218,14 @@ step "Open editor" "Choose New note; an empty Note editor form opens."
 pw.sh run-code "async page => { await page.getByRole('button', { name: 'New note' }).click(); await page.getByRole('form', { name: 'Note editor' }).waitFor(); }"
 
 step "Save note" "Enter a title and choose Save note; the note is stored with that title."
-pw.sh run-code "async page => { await page.getByRole('textbox', { name: 'Title' }).fill('verify-create-note-1'); await page.getByRole('button', { name: 'Save note' }).click(); }"
-wait_for 10 api GET /notes?title=verify-create-note-1
+pw.sh run-code "async page => {
+  const title = 'verify-create-note-1'
+  await page.getByRole('textbox', { name: 'Title' }).fill(title)
+  await page.getByRole('button', { name: 'Save note' }).click()
+  await page.getByText('Note saved', { exact: true }).waitFor()
+  await page.reload()
+  await page.getByRole('heading', { name: title, exact: true }).waitFor()
+}"
 ```
 
 `verify lint` checks the format. The rules below are about what goes in it.
@@ -333,14 +339,15 @@ a cold start. Leave unrelated recipes alone.
   entry), not only the required ones, with values unlike the defaults. Then it reloads the
   page or reads the record back and checks each field, not only the success message. A
   field the app forgets to save shows only after a reload, and only when the step set it.
-- A check that something is gone first waits for the dialog or menu that removed it to
-  close. Then it checks that a neighbor the action left alone is visible and the item is
-  absent. While a dialog is open or closing, the page behind it is hidden from role
-  queries, so a wait for `detached` or `hidden` passes at once, while the item is still on
-  screen.
-- Use Playwright `run-code` for all actions. Group a multi-step action and its waits in
-  one call. The Playwright CLI's `click` and `press` wait for the network to go quiet
-  and do not wait for the element.
+- Use Playwright `run-code` for all actions. Keep the action and its waits in one call.
+  `pw.sh` adds no pause. Before reading, reloading or taking a screenshot, wait for a
+  result specific to this action, such as the new row or the destination heading.
+  When waiting for a response, start the wait before the click, match the request and
+  check the expected status. Wait separately for the UI to show the result.
+- To prove absence or no change, establish the starting state and wait for evidence
+  that the action finished, such as a rejection or the updated results count. For a
+  deletion, wait for the dialog to close and a surviving neighbor to be visible before
+  checking absence. A dialog can hide the entire list from role queries.
 - Use stable handles: roles and accessible names, data attributes, routes, prompt strings.
   Never coordinates or tab order. The helper calls and traps of this project are in
   `PROJECT.md`.
@@ -425,9 +432,9 @@ is done only when it passes in the final `verify all` with no `--jobs`, where ev
 feature runs beside it. A pass in `verify all --failed`, alone or in a small batch, proves
 nothing about its waits. It only saves full drives until the final one.
 
-When you [check a change](#check-a-change), and when the maintain skill proves an upgrade,
-a pass in the features you drive is enough: a full drive per change takes too long. Size
-the recipe's waits for `verify all` anyway.
+When you [check a change](#check-a-change), a pass in the features you drive is enough.
+For upgrades, follow the maintain skill's proof steps. Size recipe waits for `verify all`
+in both cases.
 
 ## When a drive fails
 
