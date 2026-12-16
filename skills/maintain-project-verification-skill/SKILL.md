@@ -22,7 +22,8 @@ your reply and wait. Do not answer it yourself.
 
 ## 1. Run the upgrade
 
-From the repository root, on a branch as the repo's conventions say:
+From the repository root, on a branch as the repo's conventions say, save the current
+commit as the comparison base and run:
 
 ```bash
 <generator>/references/upgrade
@@ -36,7 +37,7 @@ With several `verify-*` skills, ask which one and pass its folder. The script:
 - keeps the old files it replaced under `.cache/upgrade/` (gitignored, so they stay local);
 - ends with the list of what is left for you.
 
-It is safe to run again. Commit its result before anything else.
+It is safe to run again. Commit its changes if any. Keep the saved base even on a no-op.
 
 ## 2. Do what it lists
 
@@ -121,26 +122,24 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 
 ## 3. Prove it
 
-Run `bin/verify lint`, then `bin/verify up` twice: the second call must reuse the
-environment. Then drive only what the upgrade can break. Never run `bin/verify all`: an
-upgrade mostly changes rules, and a rule change breaks no feature.
+Keep the app off until you need it. Start with `bin/verify lint`. Resolve missing
+source references against real functions as the new skill's Header rules say. Then
+run `bin/verify affected --dry --base <saved commit>` and `bin/verify uncovered`.
+If discovery requires a live app, start it first. Fix failed checks and repeat
+selection after repairs. An error or incomplete discovery never proves a clean upgrade.
 
-- Run `bin/verify affected --base <the commit before step 1's commit>`. It drives every
-  converted or changed recipe. Under each changed helper it lists the features that use
-  it: drive by name one of them for each call of the helper the upgrade altered. Changes
-  to `SKILL.md`, `PROJECT.md` and the other rules list nothing.
-- When `bin/verify`, `bin/lib.sh`, `bin/reach`, `launch.sh`, `doctor.sh` or `cleanup.sh`
-  changed, also drive a few features by name, as a smoke test of the runner and the
-  environment: one plain feature, one marked `# alone`, and one marked `# shares`, each
-  when one exists.
-- When neither gives a feature to drive, drive nothing: `bin/verify lint` was the check.
-
-`bin/verify lint` ends with the `# expects:` lines that cite a file or a name the code
-does not have. `bin/verify affected` can never select a feature through such a line. Give
-each the name of the function that produces its behavior, as the skill's Header rules say.
-A header edit needs no drive.
-
-Fix the environment yourself when `doctor.sh` stops the run.
+- When the dry run selects features, start the app with `bin/verify up` and run
+  `bin/verify affected --base <saved commit>`. A validated reference correction alone
+  needs no drive. A production change can still select that recipe.
+- For changed helpers, drive a representative caller for each changed use, including
+  cold start. Include callers listed by the dry run even when it selected no recipes.
+- For changes to `bin/verify`, `bin/lib.sh`, `bin/reach`, `launch.sh`, `doctor.sh`
+  or `cleanup.sh`, also drive one plain feature, one marked `# alone` and one marked
+  `# shares`, each when present. For startup or reuse changes run `up` twice and
+  prove the second call reuses the environment.
+- Start the app before any live repair, conversion or smoke check, or if impact is
+  unclear. Fix the environment when `doctor.sh` stops the run. Never run
+  `bin/verify all`. When no live work is needed, finish with the static checks.
 
 Repair two things before the PR:
 
@@ -170,11 +169,13 @@ To repair them:
    passes or fails at a known failure.
 
 Features the upgrade cannot break are not driven, and their old failures are not this
-skill's work. Then run `bin/verify uncovered` and `bin/verify down`.
+skill's work. Repeat `bin/verify uncovered` after repairs.
+On every exit run `bin/verify down` only for environments this upgrade started.
 
 ## 4. Ship and report
 
-Commit and open one PR as the repository's conventions say.
+Commit and open one PR as the repository's conventions say when anything changed.
+For a clean no-op report already current and skip the PR.
 
 If step 3 was blocked before any required drive could run, still push the branch, open the
 PR as a draft, and run the static checks (`bin/verify lint`, `bin/verify uncovered`), but

@@ -226,6 +226,13 @@ def sources(cited):
             yield file.strip(), name
 
 
+REFERENCE = re.compile(r"\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*->")
+
+
+def reference(line):
+    return REFERENCE.search(line) if line.startswith("# expects:") else None
+
+
 touches = collections.defaultdict(set)
 cites = collections.defaultdict(lambda: collections.defaultdict(set))
 behaviors = collections.defaultdict(list)
@@ -235,15 +242,17 @@ for recipe in sorted((skill / "features").glob("*.sh")):
         if line.startswith("# touches:"):
             for path in line[10:].split():
                 touches[path].add(recipe.stem)
-        found = re.search(r"\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*->(?! not driven)", line) if line.startswith("# expects:") else None
+        found = reference(line)
         if not found or ": " not in found.group(1):
+            continue
+        citations.append((recipe.stem, found.group(1)))
+        if line[found.end():].strip().startswith("not driven"):
             continue
         file_part, cited = found.group(1).split(": ", 1)
         cites[file_part.strip()][re.sub(r"\(\)$", "", cited.strip())].add(recipe.stem)
         for file, name in sources(found.group(1)):
             cites[file][name].add(recipe.stem)
         behaviors[recipe.stem].append((line[10:found.start()].strip(), pathlib.Path(file_part.strip()).name, cited.strip()))
-        citations.append((recipe.stem, found.group(1)))
 
 
 def cited_in(path):
@@ -303,26 +312,100 @@ def label(path, name):
     return f"{pathlib.Path(path).name}: {name}"
 
 
-def unmatched():
-    """(feature, citation, reason) for each citation of a code file that the checkouts cannot match."""
-    tracked = [(prefix, path) for prefix, checkout in roots.items()
-               for path in subprocess.run(["git", "-C", str(checkout), "ls-files"], capture_output=True, text=True).stdout.split("\n") if path]
-    def holds(file, name):
-        files = [read(prefix, path) for prefix, path in tracked if prefix + path == file or (prefix + path).endswith("/" + file)]
-        return "no such file" if not files else None if any(names(name, text, False) for lines in files for text in lines) else "the file has no such name"
+def matches(path, file):
+    return path == file or path.endswith("/" + file)
 
+
+def exists(path):
+    prefix, relative = split(path)
+    return (roots[prefix] / relative).is_file()
+
+
+def unmatched(changed=None, edited=()):
+    tracked = [prefix + path for prefix, checkout in roots.items()
+               for path in subprocess.check_output(
+                   ["git", "-C", checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                   text=True).split("\0") if path]
     for feature, cited in citations:
-        file, whole = (part.strip() for part in cited.split(": ", 1))
-        if pathlib.Path(file).suffix not in CODE or TESTS.search(file) or not holds(file, re.sub(r"\(\)$", "", whole)):
-            continue
         for file, name in sources(cited):
-            if pathlib.Path(file).suffix in CODE and not TESTS.search(file) and holds(file, name):
-                yield feature, f"{file}: {name}", holds(file, name)
+            if changed is not None and feature not in edited and not any(matches(path, file) for path in changed):
+                continue
+            if pathlib.Path(file).suffix not in CODE or TESTS.search(file):
+                continue
+            files = [path for path in tracked if matches(path, file) and exists(path)]
+            if not files:
+                yield feature, f"{file}: {name}", "no such file"
+            elif not any(names(name, text, False) for path in files for text in read(*split(path))):
+                yield feature, f"{file}: {name}", "the file has no such name"
+
+
+def recipe_body(text):
+    header, separator, commands = text.partition("\n\n")
+    lines = []
+    for line in header.split("\n"):
+        if line.startswith("# touches:"):
+            lines.append("# touches:")
+            continue
+        found = reference(line)
+        if found and ": " in found.group(1):
+            line = line[:found.start(1)] + line[found.end(1):]
+        lines.append(line)
+    return "\n".join(lines) + separator + commands
+
+
+def references_only(path, base, gaps):
+    old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
+    if old.returncode:
+        return False
+    before = old.stdout.decode()
+    after = (root / path).read_bytes().decode()
+    if before == after or recipe_body(before) != recipe_body(after):
+        return False
+    for line in after.splitlines():
+        if line.startswith("# touches:") and not line[10:].strip():
+            return False
+        found = reference(line)
+        if found:
+            refs = list(sources(found.group(1)))
+            if not refs or any(pathlib.Path(f).suffix not in CODE or TESTS.search(f) for f, _ in refs):
+                return False
+    for kind, name, file in gaps:
+        if kind == "action" and any(matches(file, f) and n == name for line in before.splitlines()
+                                    if (ref := reference(line)) for f, n in sources(ref.group(1))):
+            return False
+        if kind == "entry point" and file in before:
+            return False
+    return True
+
+
+def check_changes(work, base):
+    changed = set((work / "changed").read_text().splitlines())
+    edited = {pathlib.Path(path).stem: path for path in changed
+              if (root / path).parent == skill / "features" and path.endswith(".sh") and (root / path).is_file()}
+    broken = list(unmatched(changed, edited))
+    for path, features in touches.items():
+        for feature in features:
+            if (path in changed or feature in edited) and not exists(path):
+                broken.append((feature, path, "missing # touches path"))
+    for issue in broken:
+        print(*issue, sep="\t", file=sys.stderr)
+    if broken:
+        sys.exit("verify: repair broken recipe references before running affected features")
+    if not (work / "uncovered").exists():
+        return
+    gaps = [line.split("\t", 2) for line in (work / "uncovered").read_text().splitlines()]
+    for feature, path in edited.items():
+        if references_only(path, base, gaps):
+            print(feature)
 
 
 if sys.argv[1:] == ["--citations"]:
     for found in unmatched():
         print(*found, sep="\t")
+    sys.exit()
+
+if sys.argv[1] == "--changes":
+    check_changes(pathlib.Path(sys.argv[2]), sys.argv[3])
     sys.exit()
 
 
