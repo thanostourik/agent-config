@@ -187,14 +187,6 @@ selection after repairs. An error or incomplete discovery never proves a clean u
 - Start the app before any live repair, conversion or smoke check, or if impact is
   unclear. Fix the environment when `doctor.sh` stops the run. Never run
   `bin/verify all`. When no live work is needed, finish with the static checks.
-- When the upgrade adds `PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0` to `bin/pw.sh`, start fresh
-  sessions. The CLI reads this setting at startup. Check helpers and recipes for
-  reads, reloads, absence checks and screenshots that relied on the old 500 ms pause.
-  Remove advice in `PROJECT.md` to wait a few frames or an unrelated round trip.
-  Follow the new Recipes rules at the action that starts the work. Repeat affected
-  drives individually with slow responses, then compare under load if a separate
-  rollout includes a full suite. Compare timings and failures with the previous helper. Investigate every
-  failure, even if a later drive passes. Keep the original proof.
 
 Treat step-only known failures as unconfirmed. When their feature runs, use the
 new skill's exact defect rule. Report unexpected passes for review without
@@ -261,3 +253,17 @@ run it.
 
 Then delete `.cache/upgrade/`. A later upgrade on this machine would otherwise take its old
 files for its own and list their work again.
+
+## Upgrading past the Playwright pause
+
+When the upgrade adds `PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0` to `bin/pw.sh`, use fresh
+sessions for the affected drives in step 3. The CLI reads this setting at startup.
+Check helpers and recipes for reads, reloads, absence checks and screenshots that
+relied on the old 500 ms pause. Remove advice in `PROJECT.md` to wait a few frames
+or an unrelated round trip. Follow the Recipes rules at the action that starts
+the work and keep the original proof.
+
+Repeat affected drives individually with slow responses. Compare timings and
+failures with the previous helper. When a separate rollout includes a full suite,
+check the same recipes under load. Investigate every failure even if a later
+drive passes.
