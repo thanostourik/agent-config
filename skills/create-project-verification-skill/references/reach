@@ -24,6 +24,7 @@ parser and works for every language whose blocks are indented. Uses are found by
 Shipped by create-project-verification-skill.
 """
 import collections
+import functools
 import os
 import pathlib
 import re
@@ -33,13 +34,13 @@ import sys
 MAX_USES, MAX_STEPS = 60, 3
 CODE = set(""".ts .tsx .js .jsx .mjs .cjs .vue .svelte .py .java .kt .go .rb .php .cs .rs .swift .dart .c .cc .cpp .h
     .hpp .ino .ex .exs .scala .jsp .jspf .html .sql .sh""".split())
-PROSE = (".md", ".txt", ".rst", ".lock", ".csv", ".svg", ".png", ".jpg", ".gif", ".pdf")
+PROSE = (".md", ".markdown", ".mdx", ".txt", ".rst", ".lock", ".csv", ".svg", ".png", ".jpg", ".gif", ".pdf")
 CONTROL = re.compile(r"^\s*[})\]]*\s*(?:if|else|elif|for|foreach|while|switch|try|catch|except|finally|do|with|return|when|match)\b")
 CLOSING = re.compile(r"^\s*[{})\]]+[;,]?\s*(?:\{\s*)?$|^\s*[)\]}]|^\s*(?:public|private|protected)\s*:\s*$")
 COMMENT = re.compile(r"^\s*(?://|#(?!define|include|if|else|endif)|\*|/\*|--|<!--)")
 IMPORT = re.compile(r"^\s*(?:import\b|from\b.*\bimport\b|#include|using\b|require\b|package\b)")
 CONTAINER = re.compile(r"\b(?:class|interface|struct|enum|namespace|object|module|impl|trait|record)\b")
-TESTS = re.compile(r"(^|/)(tests?|__tests__|spec|e2e)/|[._-](test|spec)\.|Tests?\.[a-z]+$")
+TESTS = re.compile(r"(^|/)((tests?|__tests__|spec|e2e)/|(test|spec)_)|[._-](test|spec)\.|Tests?\.[a-z]+$")
 GENERIC_STEMS = {"index", "page", "route", "layout", "mod", "main", "__init__", "utils", "helpers", "types"}
 COMMON = set("""the and for not its with that this from are was has have when then than into each only also both
     return const string null true false public privat static void import functi class else new value data name type
@@ -238,7 +239,7 @@ cites = collections.defaultdict(lambda: collections.defaultdict(set))
 behaviors = collections.defaultdict(list)
 citations = []
 for recipe in sorted((skill / "features").glob("*.sh")):
-    for line in recipe.read_text(errors="replace").split("\n"):
+    for line in recipe.read_text(errors="replace").splitlines():
         if line.startswith("# touches:"):
             for path in line[10:].split():
                 touches[path].add(recipe.stem)
@@ -259,7 +260,7 @@ def cited_in(path):
     """name -> features, from the citations whose file part is this path or its end."""
     merged = collections.defaultdict(set)
     for file_part, by_name in cites.items():
-        if path == file_part or path.endswith("/" + file_part):
+        if matches(path, file_part):
             for name, features in by_name.items():
                 merged[name] |= features
     return merged
@@ -321,23 +322,35 @@ def exists(path):
     return (roots[prefix] / relative).is_file()
 
 
+@functools.cache
+def files_by_name():
+    files = collections.defaultdict(list)
+    for prefix, checkout in roots.items():
+        paths = subprocess.check_output(
+            ["git", "-C", checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], text=True)
+        for path in paths.split("\0"):
+            if path:
+                files[path.rpartition("/")[2]].append(prefix + path)
+    return files
+
+
+@functools.cache
+def resolving_files(file, name):
+    paths = files_by_name()[file.rpartition("/")[2]]
+    return [path for path in paths if matches(path, file) and exists(path)
+            and any(not COMMENT.match(text) and names(name, text, False) for text in read(*split(path)))]
+
+
 def unmatched(changed=None, edited=()):
-    tracked = [prefix + path for prefix, checkout in roots.items()
-               for path in subprocess.check_output(
-                   ["git", "-C", checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                   text=True).split("\0") if path]
-    filenames = {pathlib.Path(p).name for p in changed or ()}
     for feature, cited in citations:
         for file, name in sources(cited):
-            if changed is not None and feature not in edited and pathlib.Path(file).name not in filenames:
+            if changed is not None and feature not in edited and not any(matches(path, file) for path in changed):
                 continue
-            if pathlib.Path(file).suffix not in CODE or TESTS.search(file):
+            if pathlib.Path(file).suffix not in CODE or TESTS.search(file) or resolving_files(file, name):
                 continue
-            files = [path for path in tracked if matches(path, file) and exists(path)]
-            if not files:
-                yield feature, f"{file}: {name}", "no such file"
-            elif not any(names(name, text, False) for path in files for text in read(*split(path))):
-                yield feature, f"{file}: {name}", "the file has no such name"
+            paths = files_by_name()[file.rpartition("/")[2]]
+            exists_now = any(matches(path, file) and exists(path) for path in paths)
+            yield feature, f"{file}: {name}", "the file has no such name" if exists_now else "no such file"
 
 
 def recipe_body(text):
@@ -362,14 +375,21 @@ def references_only(path, base, gaps):
     after = (root / path).read_bytes().decode()
     if before == after or recipe_body(before) != recipe_body(after):
         return False
-    for line in after.splitlines():
-        if line.startswith("# touches:") and not line[10:].strip():
-            return False
-        found = reference(line)
-        if found:
-            refs = list(sources(found.group(1)))
-            if not refs or any(pathlib.Path(f).suffix not in CODE or TESTS.search(f) for f, _ in refs):
+    for old_line, line in zip(before.splitlines(), after.splitlines()):
+        if old_line == line:
+            continue
+        if line.startswith("# touches:"):
+            paths = set(line[10:].split())
+            if not paths or any(exists(p) for p in set(old_line[10:].split()) - paths):
                 return False
+            continue
+        found = reference(line)
+        if not found:
+            return False
+        refs = set(sources(found.group(1)))
+        if not refs or any(pathlib.Path(f).suffix not in CODE or TESTS.search(f)
+                           or len(resolving_files(f, n)) != 1 for f, n in refs):
+            return False
     for kind, name, file in gaps:
         if kind == "expectation" and name.startswith(pathlib.Path(path).stem + " "):
             return False
@@ -385,7 +405,7 @@ def check_changes(work, base):
     changed = set((work / "changed").read_text().splitlines())
     edited = {pathlib.Path(path).stem: path for path in changed
               if (root / path).parent == skill / "features" and path.endswith(".sh") and (root / path).is_file()}
-    broken = list(unmatched(changed, edited))
+    broken = sorted(set(unmatched(changed, edited)))
     for path, features in touches.items():
         for feature in features:
             if (path in changed or feature in edited) and not exists(path):
@@ -394,7 +414,7 @@ def check_changes(work, base):
         print(*issue, sep="\t", file=sys.stderr)
     if broken:
         sys.exit("verify: repair broken recipe references before running affected features")
-    if not (work / "uncovered").exists():
+    if not edited or not (work / "uncovered").exists():
         return
     gaps = [line.split("\t", 2) for line in (work / "uncovered").read_text().splitlines()]
     for feature, path in edited.items():

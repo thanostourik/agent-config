@@ -511,7 +511,8 @@ Every recipe waits on the environment in every run.
      trap.
    - Write the setup helpers several features need, such as signing in as each role,
      creating an account with a role, provisioning a subscription or workspace, adding a
-     member, or reading the run's mail.
+     member, or reading the run's mail. Share repeated navigation, waits for usable
+     controls and isolated temporary directory setup too. Keep business checks in recipes.
    - Write the fixture helper for each row several features insert directly, such as a
      user (the Data section's rule for such rows), before any recorder writes that insert
      into a recipe.

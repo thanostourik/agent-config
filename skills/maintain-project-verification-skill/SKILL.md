@@ -228,8 +228,9 @@ On every exit run `bin/verify down` only for environments this upgrade started.
 Commit and open one PR as the repository's conventions say when anything changed.
 For a clean no-op report already current and skip the PR.
 
-If step 3 was blocked, push any changes, open the PR as a draft when there are changes, and run the static checks (`bin/verify lint`, `bin/verify uncovered`), but
-keep `.cache/upgrade/` and do not write the completion report below. Reply briefly with:
+If step 3 was blocked, run the available static checks (`bin/verify lint`,
+`bin/verify uncovered`). Push any changes and keep the PR in draft. Keep
+`.cache/upgrade/` and skip the completion report. Reply briefly with:
 
 - the draft PR link if any and one line on what is committed;
 - the exact blocker;
@@ -245,7 +246,7 @@ When step 3 finished, report:
   failure, and the dead code whose lines you deleted.
 
 End the report with exactly one of these lines. When `bin/verify uncovered` listed anything
-as not covered, fill in the count: "<n> entry points and actions have no recipe. Run
+as not covered, fill in the count: "<n> entry points, actions or behaviors need coverage. Run
 `/verify-<app> full` to record them." Otherwise: "Recipes are up to date. Nothing else to
 run." Mention `full` nowhere else in the report: the user reads any mention as a request to
 run it.

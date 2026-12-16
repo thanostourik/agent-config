@@ -419,7 +419,7 @@ def load_expectations(area_name):
 
 def uncovered_for(area_name):
     """Run `verify uncovered <area>` and parse entry points and actions."""
-    proc = subprocess.run([os.path.join(skill, 'bin', 'verify'), 'uncovered', area_name], capture_output=True, text=True)
+    proc = subprocess.run([os.path.join(skill, 'bin', 'verify'), 'uncovered', area_name], stdout=subprocess.PIPE, text=True, check=True)
     eps, actions = [], []
     for kind, name, file in re.findall(r'^\s+(entry point|action): (.+?)(?: \(([^()]*)\))?$', proc.stdout, re.M):
         if kind == 'entry point':
@@ -637,6 +637,12 @@ def parse_map(area_name):
     return features, ignored
 
 
+def current_map(area):
+    plan = os.path.join(skill, '.cache', 'plan', area + '.map.txt')
+    inputs = os.path.join(skill, '.cache', 'expect', area + '.txt')
+    return os.path.isfile(plan) and os.path.getmtime(plan) >= os.path.getmtime(inputs)
+
+
 def missing_cases(wanted):
     recipes = {}
     for path in glob.glob(os.path.join(skill, 'features', '*.sh')):
@@ -653,9 +659,8 @@ def missing_cases(wanted):
 
     for path in sorted(glob.glob(os.path.join(skill, '.cache', 'expect', '*.txt'))):
         area = os.path.basename(path)[:-4]
-        plan = os.path.join(skill, '.cache', 'plan', area + '.map.txt')
         mapped = set()
-        if os.path.isfile(plan) and os.path.getmtime(plan) >= os.path.getmtime(path):
+        if current_map(area):
             features, _ = parse_map(area)
             for feature in features:
                 name = feature['name']
@@ -722,6 +727,8 @@ def validate_map(area_name, areas, file_owners):
             for case in cases:
                 if not re.fullmatch(r'.+ -> .+', case):
                     problems.append(f'E{eid} needs a behavior -> step or not driven reason: {case}')
+    if expectations and not current_map(area_name):
+        problems.append('expectation list changed, refresh the feature map')
     for eid, text in enumerate(expectations, 1):
         if eid not in assigned_exps:
             problems.append(f'expectation not assigned: E{eid}: {text}')
@@ -1435,7 +1442,7 @@ def collect_results(filter_areas, areas):
     if completed_areas:
         print('\n== uncovered (completed areas only)')
         for area_name in completed_areas:
-            proc = subprocess.run([os.path.join(skill, 'bin', 'verify'), 'uncovered', area_name], capture_output=True, text=True)
+            proc = subprocess.run([os.path.join(skill, 'bin', 'verify'), 'uncovered', area_name], stdout=subprocess.PIPE, text=True, check=True)
             out_lines = [l for l in proc.stdout.splitlines() if l.strip()]
             has_issue = any(l.startswith(('Not covered', 'Marked not driven')) for l in out_lines)
             if not has_issue:

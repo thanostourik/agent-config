@@ -140,10 +140,10 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   runs on its dev server unless the first `verify up` set `VERIFY_APP=build`. A failed
   `verify up` prints the launch output of each copy that did not start, and the errors its
   app logged meanwhile (`bin/server-errors.sh`).
-- `verify affected [--dry] [--base <ref>]`: drive the features whose recipe a change
-  against the default branch edited, and up to five features that check the code it
-  edited. It leaves out a feature that passed on this exact code since the last
-  `verify up`, and names it. It lists the features left for you to judge, as
+- `verify affected [--dry] [--base <ref>]`: drive new and changed recipes except
+  validated reference corrections, plus up to five features checking edited code.
+  It lists and skips features that passed on this exact code since the last
+  `verify up`. It lists the features left for you to judge, as
   [Check a change](#check-a-change) describes. `--dry` only lists and drives nothing, so
   it never checks a change. `--base <ref>` compares against another ref. It exits 1 while
   the change adds entry points or actions no recipe covers.
