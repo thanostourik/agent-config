@@ -15,8 +15,8 @@
 # Options: --jobs N (default: the skill's jobs file, else the machine's cores), --deadline SECONDS per feature (default 180).
 # Every verify on the machine shares one queue: a feature starts only while VERIFY_RESERVE percent of memory
 # (default 20, or ~/.config/verify/reserve) stays free, with at least one feature running. That holds for the machine
-# and for every cgroup memory limit above the runner or the stack's Docker containers. A feature of a drive
-# with fewer features starts first. On Linux with CPU pressure data, the shared limit also follows CPU stalls.
+# and for every cgroup memory limit above the runner or the stack's Docker containers. Drives of up to five
+# features get priority. Larger drives share available slots. Linux CPU pressure adjusts the shared limit.
 set -uo pipefail
 
 skill=$(cd "$(dirname "$0")/.." && pwd)
@@ -530,6 +530,7 @@ container_cgroup() {
 # One process per waiter checks every lock without forking once per slot.
 rooms() {
   python3 - "$room_pool" "$(reserve_percent)" "$browser_mb" "${1:-}" "${2:-}" <<'PY'
+from collections import Counter
 import fcntl
 import os
 from pathlib import Path
@@ -596,7 +597,7 @@ def cpu_limit(now, running):
     cores = os.cpu_count() or 1
     lower = max(1, cores * 3 // 8)
     upper = max(1, cores * 3 // 4)
-    limit = max(1, cores // 2)
+    limit = upper
     if running:
         try:
             stamp, saved = state.read_text().split()
@@ -623,15 +624,21 @@ def cpu_limit(now, running):
 
 def blocked_by():
     active = []
-    behind_peer = False
-    for state, value, *group in participants():
-        if state == "wait":
-            if int(value) < int(size):
-                return "priority"
-            if value == size and group and int(group[0]) < order:
-                behind_peer = True
+    running = Counter()
+    waiting = Counter()
+    oldest = {}
+    for state, value, *fields in participants():
         if state == "run":
-            active.append((float(value), group[0] if group else ""))
+            active.append((float(value), fields[0] if fields else ""))
+            if len(fields) >= 2:
+                running[fields[1]] += 1
+        elif state == "wait":
+            if int(value) <= 5 and int(value) < size:
+                return "priority"
+            if len(fields) >= 2:
+                queued, peer = int(fields[0]), fields[1]
+                waiting[peer] += 1
+                oldest[peer] = min(oldest.get(peer, queued), queued)
     now = time.monotonic()
     for probe in pool.glob("probe-*"):
         if time.time() - probe.stat().st_mtime < 20:
@@ -641,8 +648,18 @@ def blocked_by():
     limit = cpu_limit(now, len(active))
     if limit is not None and len(active) >= limit:
         return "cpu"
-    if behind_peer:
+    if oldest.get(drive, order) < order:
         return "order"
+    if size > 5 and limit is not None:
+        # Reserve only the slots peers can use to catch up, so idle capacity stays available.
+        needed = 0
+        for peer, demand in waiting.items():
+            ahead = running[drive] - running[peer]
+            if oldest[peer] < order:
+                ahead += 1
+            needed += min(demand, max(0, ahead))
+        if needed >= limit - len(active):
+            return "fair"
     if not active:
         return None
     for name, free, limit, local in memory():
@@ -653,8 +670,11 @@ def blocked_by():
     return None
 
 
-order = int((pool / ticket).read_text().split()[2])
-waits = dict(cpu=0, memory=0, priority=0, lock=0, order=0)
+request = (pool / ticket).read_text()
+_, _, order, drive = request.split()
+order, size = int(order), int(size)
+waits = dict(cpu=0, memory=0, priority=0, lock=0, order=0, fair=0)
+deferred = False
 parent = os.getppid()
 with (pool / ".lock").open("a") as lock:
     while os.getppid() == parent and parent != 1:
@@ -663,13 +683,16 @@ with (pool / ".lock").open("a") as lock:
         waits["lock"] += time.monotonic() - start
         reason = blocked_by()
         if not reason:
-            if size == "0":
+            if size == 0:
                 (pool / ("probe-" + ticket)).write_text(own)
                 (pool / ticket).unlink()
             else:
-                (pool / ticket).write_text(f"run {time.monotonic()} {own}\n")
-                print(waits["cpu"], waits["memory"], waits["priority"], waits["lock"], waits["order"])
+                (pool / ticket).write_text(f"run {time.monotonic()} {own or '-'} {drive}\n")
+                print(*waits.values())
             sys.exit()
+        if deferred != (reason == "memory"):
+            deferred = reason == "memory"
+            (pool / ticket).write_text(request.replace("wait ", "memory ") if deferred else request)
         fcntl.flock(lock, fcntl.LOCK_UN)
         start = time.monotonic()
         time.sleep(0.5)
@@ -759,7 +782,7 @@ take_room() {
     flock 4 || return 1
     local order=$EPOCHSECONDS
     [[ -z ${2:-} ]] || order=$((order - 30))
-    echo "wait $size $order" >&4
+    echo "wait $size $order ${drive_id:-$id}" >&4
   } 9> "$room_pool/.lock"
   rooms "$ticket" "$size"
 }
@@ -896,7 +919,9 @@ drive() {
   mkdir -p "$cache/passed"
   export VERIFY_RUN_ID=$(cat "$cache/run-id") VERIFY_LANE=0 VERIFY_APP=$(app_mode 0)
   count=$(lane_count)
-  run=$cache/drive/.run-$$
+  local drive_id=$$
+  if can_queue; then read -r drive_id < /proc/sys/kernel/random/uuid || return 1; fi
+  run=$cache/drive/.run-$drive_id
   mkdir -p "$run"
   # A pass counts for this code only when the app was started on it: 'verify up' has run since the last edit outside the skill.
   fingerprint > "$run/files"
@@ -994,8 +1019,8 @@ drive() {
   if ((waited)); then
     awk '
       $1 == "locks" { locks += $3 - $2; next }
-      { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5 }
-      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f\n", cpu, memory, priority, locks, order }
+      { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5; fair += $6 }
+      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f  fair %.1f\n", cpu, memory, priority, locks, order, fair }
     ' "$run"/waits-*
   fi
   for lane in "$run"/lane-failed-*; do

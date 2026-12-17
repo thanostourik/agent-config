@@ -57,9 +57,11 @@ The skill drives the app through `bin/verify`:
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
 
 Independent Linux runs sharing a user runtime directory coordinate through file locks,
-even across PID namespaces. Smaller drives get priority. The queue checks the host and
-cgroup memory reserves (20% by default) and adjusts how many features can start based
-on CPU pressure. Running features continue uninterrupted. Without CPU pressure data,
+even across PID namespaces. Drives of up to five features get priority. Larger drives
+share CPU slots and can borrow unused capacity. Upgrade all runners sharing the queue
+to enable fair sharing. The queue checks host and cgroup memory reserves (20% by default)
+and adjusts the limit with CPU pressure, starting at 24 slots on 32 logical CPUs.
+Running features continue uninterrupted. Without CPU pressure data,
 the memory checks and local job limits still apply. See the [runner's queue rules](../skills/create-project-verification-skill/references/verify-skill.md#commands).
 
 In any repository, you can add "with verify" (or "with verification") to a request. The

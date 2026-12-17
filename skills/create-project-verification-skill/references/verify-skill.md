@@ -173,16 +173,24 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   `--deadline SECONDS` per feature (default 180) go anywhere.
 - On Linux, runs sharing `$XDG_RUNTIME_DIR/verify-room` (or `/tmp/verify-$UID/verify-room`
   without that variable) share a queue automatically. It needs Python 3 and `flock`.
-  File locks track waiters and running features across PID namespaces. Smaller drives
-  get the next available slots first. For equal drive sizes, the oldest requests go
-  first. A `# alone` or `# shares` request counts as 30 seconds older so the next
-  feature in its group can start sooner. An empty queue always admits one feature.
+  File locks track waiters and running features across PID namespaces. Each drive
+  has its own ID across all lanes. Upgrade all runners sharing the queue together.
+  Older runners lack drive IDs and can still give a smaller suite absolute priority.
+- Manual `verify room` calls and drives of up to five features get priority, smallest
+  first. Larger drives share CPU slots equally while they have work waiting.
+  A drive with fewer running features gets first use of slots it can fill to catch
+  up. Others can borrow the rest. A drive blocked on memory holds no place for new
+  starts. Already running work continues when a new drive arrives.
+- Within a drive and for ties between drives, older requests go first. A `# alone`
+  or `# shares` request counts as 30 seconds older. An empty queue always admits
+  one feature.
 - Each new feature must leave 20% of memory free by default. Change the reserve with
   `VERIFY_RESERVE=<percent>` or `~/.config/verify/reserve`. The host and each cgroup
   memory limit above the runner or its Docker containers must have room. Inactive file
   cache counts as free. For the first 20 seconds each browser reserves 500 MB on the
   host and in the runner's cgroups. A manual `verify room` reserves a slot for 20 seconds.
-- With Linux CPU pressure data, the shared limit starts at half the logical CPUs.
+- With Linux CPU pressure data, the shared limit starts at 3/4 of the logical CPUs
+  (24 slots on 32 CPUs).
   At most once every five seconds, the queue reads `some avg10` in `/proc/pressure/cpu`.
   At 30% or higher it removes one slot. Below 10% it adds one if near capacity.
   The range is 3/8 to 3/4 of the CPU count, rounded down with a minimum of one.
@@ -190,8 +198,8 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   local concurrency limits still apply. `--jobs` limits the individual drive's main
   workers. Extra lanes also compete for shared slots.
 - The summary totals wait time across features, including simultaneous waits for
-  CPU, memory, smaller drives (`priority`), locks and equal-sized drives (`order`).
-  Pass times exclude those waits.
+  CPU, memory, small drives (`priority`), locks, earlier requests in this drive
+  (`order`) and other drives’ shares (`fair`). Pass times exclude those waits.
 - Lanes run on the production build. `# alone` features take them from one queue, longest
   first. `verify up --lanes N` keeps exactly N. A drive also starts lanes itself, up to the
   number in the skill's `lanes` file, when both hold:
