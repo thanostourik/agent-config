@@ -115,7 +115,7 @@ def run(args, target, directory, log):
             settings = {"sandbox": {"enabled": True, "failIfUnavailable": True,
                         "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
                         "filesystem": {"denyWrite": [str(Path.cwd()), git_dir]}}}
-            command = ["claude", "-p", *model, "--allowedTools", "Read,Glob,Grep",
+            command = ["claude", "-p", *model, "--allowedTools", "Read,Glob,Grep,Bash",
                        "--settings", json.dumps(settings), "--permission-mode", "dontAsk",
                        "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", target]
         else:
@@ -137,7 +137,7 @@ def read_result(directory):
     if not isinstance(result, dict) or result.get("is_error") or not isinstance(result.get("result"), str):
         sys.exit("Incomplete review. See result.json.")
     (directory / "report.md").write_text(result["result"])
-    if result.get("num_turns") == 0:
+    if result.get("num_turns") == 0 and not result.get("modelUsage"):
         sys.exit(f"Review did not start: {result['result']}")
     if result.get("permission_denials"):
         sys.exit(f"Review incomplete. Permission denials: {result['permission_denials']}")
