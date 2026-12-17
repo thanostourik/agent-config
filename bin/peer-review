@@ -18,12 +18,16 @@ def snapshot():
             "status": git("status", "--short", "-uall", "--", ".", ":(exclude).scratch")}
 
 
-def check(directory):
+def git_changes(directory):
     before = json.loads((directory / "before.json").read_text())
     after = snapshot()
     if before != after:
         (directory / "after.json").write_text(json.dumps(after, indent=2))
-        sys.exit(f"Git state changed during review. Compare before.json and after.json in {directory}")
+        return f"Git state changed during the review. Compare before.json and after.json in {directory}"
+
+
+def resolve(revision):
+    return git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}")
 
 
 def task(args, before):
@@ -35,7 +39,7 @@ def task(args, before):
     if args.provider in ("cursor-grok", "gemini"):
         sys.exit(f"{args.provider} requires --prompt")
     if args.commit is not None:
-        args.commit = git("rev-parse", "--verify", "--end-of-options", args.commit + "^{commit}")
+        args.commit = resolve(args.commit)
     if args.provider == "codex":
         if args.commit:
             return ["--commit", args.commit]
@@ -43,27 +47,24 @@ def task(args, before):
             return ["--base", args.base]
         return ["--uncommitted"]
 
-    target = args.commit or ""
-    if args.base is not None:
-        default = subprocess.run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
-                                 capture_output=True, text=True).stdout.strip()
-        if not default or args.base != default:
-            sys.exit("Use --prompt for this base.")
-        target = git("branch", "--show-current")
-        if not target or target.startswith("-"):
-            sys.exit("Use --prompt for this checkout.")
-
     if args.provider == "grok":
         if args.uncommitted:
             return "/review --local"
-        if args.base in ("origin/main", "origin/master"):
-            return f"/review --branch {target}"
+        default = subprocess.run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
+                                 capture_output=True, text=True).stdout.strip()
+        branch = git("branch", "--show-current")
+        if args.base in ("origin/main", "origin/master") and args.base == default and branch:
+            return f"/review --branch {branch}"
         sys.exit("Use --prompt for this Grok target.")
-    if args.uncommitted != bool(before["status"]):
-        sys.exit("Claude needs a clean tree for a committed target and changes for --uncommitted.")
+
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.effort):
         sys.exit("Invalid Claude effort.")
-    return f"/code-review {args.effort} {target}".rstrip()
+    if args.uncommitted:
+        if not before["status"]:
+            sys.exit("There are no uncommitted changes to review.")
+        return f"/code-review {args.effort}"
+    target = args.commit or f"{resolve(args.base)}...{before['head']}"
+    return f"/code-review {args.effort} {target}"
 
 
 def codex(args, target, directory, log):
@@ -91,7 +92,7 @@ def codex(args, target, directory, log):
             if process.wait():
                 sys.exit(f"Codex exited with {process.returncode}. See run.log.")
             if not verified:
-                sys.exit("Missing Codex sandbox confirmation. See run.log.")
+                print("Codex did not confirm its read-only sandbox. See run.log.")
 
 
 def run(args, target, directory, log):
@@ -106,10 +107,12 @@ def run(args, target, directory, log):
         command = ["grok", "--cwd", str(Path.cwd()), *model, "--sandbox", "read-only",
                    "--always-approve", "--disable-web-search", "--output-format", "plain", "-p", target]
         with (directory / "report.md").open("w") as report:
-            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=report, stderr=log, check=True)
+            process = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=report, stderr=log)
+        if process.returncode:
+            sys.exit(f"Grok exited with {process.returncode}. See run.log.")
         return
 
-    with tempfile.TemporaryDirectory() as workspace, (directory / "result.json").open("w") as output:
+    with tempfile.TemporaryDirectory() as workspace, (directory / "result.jsonl").open("w") as output:
         if args.provider == "claude":
             git_dir = git("rev-parse", "--path-format=absolute", "--git-common-dir")
             settings = {"sandbox": {"enabled": True, "failIfUnavailable": True,
@@ -117,7 +120,8 @@ def run(args, target, directory, log):
                         "filesystem": {"denyWrite": [str(Path.cwd()), git_dir]}}}
             command = ["claude", "-p", *model, "--allowedTools", "Read,Glob,Grep,Bash",
                        "--settings", json.dumps(settings), "--permission-mode", "dontAsk",
-                       "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", target]
+                       "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json",
+                       "--verbose", "--forward-subagent-text", target]
         else:
             config = directory / "cursor-config"
             config.mkdir()
@@ -127,20 +131,37 @@ def run(args, target, directory, log):
                 "permissions": {"allow": ["Read(**)"], "deny": ["Write(**)"]}}))
             command = ["cursor-agent", "-p", "--trust", "--sandbox", "enabled", "--workspace",
                        workspace, "--model", f"{args.model}-{args.effort}", "--output-format", "json", target]
-        subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output, stderr=log, check=True)
+        process = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output, stderr=log)
 
-    read_result(directory)
+    read_result(directory, f"{command[0]} exited with {process.returncode}. See run.log.")
 
 
-def read_result(directory):
-    result = json.loads((directory / "result.json").read_text())
-    if not isinstance(result, dict) or result.get("is_error") or not isinstance(result.get("result"), str):
-        sys.exit("Incomplete review. See result.json.")
-    (directory / "report.md").write_text(result["result"])
-    if result.get("num_turns") == 0 and not result.get("modelUsage"):
-        sys.exit(f"Review did not start: {result['result']}")
-    if result.get("permission_denials"):
-        sys.exit(f"Review incomplete. Permission denials: {result['permission_denials']}")
+def read_events(path):
+    with path.open() as lines:
+        for line in lines:
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                # a killed reviewer leaves a half-written line
+                continue
+
+
+def read_result(directory, exit_message):
+    events = list(read_events(directory / "result.jsonl"))
+    results = [event for event in events if event.get("type") == "result"]
+    if not results:
+        sys.exit(f"No review. {exit_message}")
+    report = results[-1].get("result")
+    # /code-review returns login and API errors as a successful report, only its messages mark them as errors
+    errors = [block.get("text") for event in events if event.get("type") == "assistant" and event.get("error")
+              for block in event["message"]["content"]]
+    if results[-1].get("is_error") or not report or report in errors:
+        sys.exit(f"No review. {report or exit_message}")
+    blocked = [f"- {denial['tool_name']}: {json.dumps(denial['tool_input'])}"
+               for denial in results[-1].get("permission_denials", [])]
+    if blocked:
+        report = "\n".join([report, "", "The reviewer finished, but these actions were blocked:", *blocked])
+    (directory / "report.md").write_text(report)
 
 
 def main():
@@ -161,7 +182,7 @@ def main():
     directory = args.check.resolve() if args.check else None
     os.chdir(git("rev-parse", "--show-toplevel"))
     if directory:
-        return check(directory)
+        sys.exit(git_changes(directory))
     if not args.provider or not args.model or not args.effort:
         parser.error("provide a reviewer, --model and --effort")
     if args.provider == "gemini" and not args.delegate:
@@ -193,7 +214,8 @@ def main():
         with (directory / "run.log").open("w", buffering=1) as log:
             run(args, target, directory, log)
     finally:
-        check(directory)
+        if changes := git_changes(directory):
+            print(changes)
     report = (directory / "report.md").read_text()
     if not report.strip():
         sys.exit("Empty review. See run.log.")

@@ -80,9 +80,13 @@ through logs and process state. Silence alone proves nothing.
 
 Read each delegate result or CLI report and any full
 findings file it names. The CLI prints its directory first and saves
-`report.md` and `run.log` there. Treat failures, partial results and reports
-that show no inspection of the target as incomplete. Never silently change
-reviewer, model, effort or permissions.
+`report.md` and `run.log` there. Never silently change reviewer, model,
+effort or permissions.
+
+A finished report is a completed review. Use its findings even if the script
+lists blocked actions or says the Git state changed. Mention those notes as
+gaps if they affect the findings. A review failed only if it produced no
+report, stopped partway or never inspected the target.
 
 Report the target, reviewers, models, effort and gaps. In a loop return the
 findings to the main agent for assessment. For standalone reviews verify
