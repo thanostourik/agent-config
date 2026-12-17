@@ -101,7 +101,7 @@ peer-review codex --model gpt-6.3-astra --effort high --base origin/main
 Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of
 `--base <base>` for other targets. The command prints the review directory
 and report. A nonzero exit means there is no finished review. Inspect
-`run.log` in that directory. Blocked reviewer actions are listed at the end
+`run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
 of the report, and a changed checkout prints a note. Neither fails the review.
 
 For Gemini or a native Grok review in T3, add `--delegate`. Send the prepared

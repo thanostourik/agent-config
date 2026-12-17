@@ -18,12 +18,12 @@ def snapshot():
             "status": git("status", "--short", "-uall", "--", ".", ":(exclude).scratch")}
 
 
-def git_changes(directory):
+def report_git_changes(directory):
     before = json.loads((directory / "before.json").read_text())
     after = snapshot()
     if before != after:
         (directory / "after.json").write_text(json.dumps(after, indent=2))
-        return f"Git state changed during the review. Compare before.json and after.json in {directory}"
+        print(f"Git state changed during the review. Compare before.json and after.json in {directory}")
 
 
 def resolve(revision):
@@ -140,10 +140,12 @@ def read_events(path):
     with path.open() as lines:
         for line in lines:
             try:
-                yield json.loads(line)
+                event = json.loads(line)
             except json.JSONDecodeError:
                 # a killed reviewer leaves a half-written line
                 continue
+            if isinstance(event, dict):
+                yield event
 
 
 def read_result(directory, exit_message):
@@ -182,7 +184,7 @@ def main():
     directory = args.check.resolve() if args.check else None
     os.chdir(git("rev-parse", "--show-toplevel"))
     if directory:
-        sys.exit(git_changes(directory))
+        return report_git_changes(directory)
     if not args.provider or not args.model or not args.effort:
         parser.error("provide a reviewer, --model and --effort")
     if args.provider == "gemini" and not args.delegate:
@@ -214,8 +216,7 @@ def main():
         with (directory / "run.log").open("w", buffering=1) as log:
             run(args, target, directory, log)
     finally:
-        if changes := git_changes(directory):
-            print(changes)
+        report_git_changes(directory)
     report = (directory / "report.md").read_text()
     if not report.strip():
         sys.exit("Empty review. See run.log.")

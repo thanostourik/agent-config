@@ -40,7 +40,7 @@ peer-review <reviewer> --model <model> --effort <effort> <target>
 Exclude unrelated changes and review artifacts.
 
 - `--uncommitted` for all local changes.
-- `--base <base>` for the current branch against its base.
+- `--base <base>` for the current branch's commits against its base.
 - `--commit <sha>` for a single commit.
 - `--prompt <file>` or `--prompt -` (stdin) for plans, selected files, questions
   or any scope the native command cannot cover.
