@@ -29,11 +29,11 @@ Use the user's model and effort when specified. Otherwise use these defaults.
 
 | Reviewer | Model | Effort | How to run |
 | --- | --- | --- | --- |
-| `codex` | `{{defaults.providers.codex.model}}` | `{{defaults.providers.codex.effort}}` | CLI, including in T3 |
-| `claude` | `{{defaults.providers.claude.model}}` | `{{defaults.providers.claude.effort}}` | CLI, including in T3 |
-| `cursor-grok` | `{{defaults.providers.cursor-grok.model}}` | `{{defaults.providers.cursor-grok.effort}}` | CLI with a custom prompt |
-| `grok` | `{{defaults.providers.grok.model}}` | `{{defaults.providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
-| `gemini` | `{{defaults.providers.gemini.model}}` | `{{defaults.providers.gemini.effort}}` | Antigravity with a custom prompt |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI, including in T3 |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI, including in T3 |
+| `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI with a custom prompt |
+| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
+| `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity with a custom prompt |
 
 ## Run one review
 

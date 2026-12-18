@@ -16,6 +16,18 @@ another task, with no other context. Planners and recorders are subagents. A pla
 splits one area of the app into features, and a recorder writes the recipes of up to 3 of
 them.
 
+## Subagents
+
+For this skill's planners, recorders and repairs, use
+{{agents.verify-recorder}} unless the user chooses otherwise.
+Apply this choice even when following `FULL.md` during this run. Keep it
+out of project files. If the choice is unavailable, ask before switching.
+
+In T3 Code, resolve the provider instance, model and effort option with
+`orchestrator_capabilities` and pass them in `delegate_task`'s `target`.
+Omit `target` when inheriting the session. Elsewhere use a matching native
+subagent.
+
 ## Modes
 
 - `/create-project-verification-skill` (default): record every feature.
@@ -419,7 +431,8 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 1. Copy the shipped files as the tree above shows, and write the Claude stub and
    `.gitignore`.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
-   `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
+   recorder as described in [Launch a planner or recorder](references/full.md#launch-a-planner-or-recorder)
+   while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
    `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
    listing scripts work, do steps 4.1 to 4.3 (`bin/areas`, `bin/brief --harvest`,
    `bin/brief --plan`, and launch all planners) right away: planners read only source, so
