@@ -34,8 +34,8 @@ PR branch. You may commit, push, rebase and force-push with
 `modernize`. A rebase alone needs no separate review round.
 
 Check related repositories named in the project's `AGENTS.md` for changes
-this PR depends on. Identify matching PRs or missing work and report what
-must happen before merge or deployment. Leave those repositories unchanged.
+this PR depends on. Find matching PRs or missing work and check what still
+blocks merge, deployment or activation. Leave those repositories unchanged.
 
 ## Improve the PR
 
@@ -73,19 +73,27 @@ checks pass and no unresolved finding, conflict or dependency blocks merging.
 
 ## Update the PR
 
-Follow `file-pr` for the title. Preserve the author's description unless
-your changes made it inaccurate. In that case rewrite it in the `file-pr`
-format. Otherwise list your changes one per line and replace or add
-`## Verification` with this run's results.
+Use `file-pr` for the title and description. Unless the user requests a
+rewrite, preserve the author's accurate wording, structure and evidence.
+Correct stale claims, fill gaps and update verification in place. Keep
+equivalent sections instead of repeating them under new headings. Move
+dependencies out of action lists and remove steps that require no action.
+
+Add `## Changes during takeover` only if you changed the author's work.
+Summarize meaningful differences from the recorded commit, grouping
+related fixes. For code quality alone, one line is enough, such as
+“Improved code quality without changing behavior.” Skip the section for
+review, verification or a rebase alone.
 
 Follow `file-pr` rules for `Reviewed by` across all loops. Never add a
 `Filed by` line to someone else's PR.
 
 ## Report
 
-Use this format instead of separate skill reports. Omit empty optional
-lines and sections. Leave proof and declined findings in the PR and ledger.
-Resolve questions before reporting.
+Resolve questions before reporting. Give one report using the same
+`file-pr` rules for release flags, dependencies and actions. Omit empty
+lines and sections. Link to the proof folder and review ledger instead of
+repeating evidence and declined findings.
 
 ```markdown
 ## Verdict
@@ -93,14 +101,18 @@ Resolve questions before reporting.
 [Unavailable or replaced reviewers and any unreviewed fixes, if applicable.]
 
 ## What the PR does
-[Two sentences in plain English.]
+[Brief explanation in plain English.]
 
-## You need to do
-[Numbered actions in merge and deployment order. If ready with no extra
-steps, write "Nothing. Merge it."]
+**Release flag:** [Name, purpose and default, if applicable.]
 
-## What I changed
-[One line per change.]
+## Dependencies
+[Outstanding prerequisites and when they matter.]
+
+## Action needed
+[Required manual steps in order.]
+
+## Changes during takeover
+[Same brief summary as in the PR, if applicable.]
 
 ## Not part of this PR
 [Optional. Start each item with "bug on main" or "idea".]

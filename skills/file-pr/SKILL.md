@@ -7,11 +7,10 @@ metadata:
 
 # File PR
 
-Before filing, check whether a PR for this branch already exists. If one does,
-update it instead of creating a duplicate: push the new commits and rewrite the
-description so it matches the branch as it is now. Review the diff locally
-against the intended base branch (`origin/main` when that is the repository's
-default) to make sure its contents match the goal.
+Before filing, check whether a PR for this branch already exists. If it does,
+push the new commits and update its description in place. Review the diff
+locally against the intended base branch (`origin/main` when that is the
+repository's default) to make sure its contents match the goal.
 
 When the branch is a layer of a stack (`gh stack view --json` lists it), its
 base is the layer below. Open missing PRs with `gh stack submit --auto`, never
@@ -34,51 +33,63 @@ Good:
 
 Use measured numbers only when the change's validation supports them.
 
-The description is for the person who merges the PR. They need to understand
-the problem, check that the change solves it, and review the code. Keep it
-short enough to read in a minute. Unless the repository has its own PR
-template, use exactly this shape and add no other sections:
+## PR description
+
+Keep the description as short as the change allows. Say each thing once.
+Leave out file lists, implementation details and review history. Keep what
+the merger needs to understand, review, verify and release the change.
+
+Follow the user's requested format or the repository's PR template. Otherwise
+use this structure for new PRs. Omit the release flag line, Dependencies and
+Action needed when they don't apply.
 
 ```markdown
-<The problem the user wanted solved, or the feature, in two or three sentences.>
+<Briefly explain the problem or feature.>
+
+**Release flag:** `<name>` — <what it controls and its default>
 
 ## What changed
-- <a behavior a user or caller now sees, one per line>
+- <What a user or caller can now see or do.>
 
 ## Verification
-- <check>: <result>
-- Check it yourself: <commands>
+- <Check and result.>
+
+## Dependencies
+- <Link the prerequisite, say when it's needed and why.>
 
 ## Action needed
-- <what the merger must do before or after the merge, and why>
+- <What the merger must do, when and why.>
 ```
 
-**What changed** says what a user or caller can now see or do, one short line
-each. Never say how the code does it: leave out design details, decisions, and
-file lists. Reviewers find those in the changed files and the plan. Check each
-line against the final diff.
+**Release flag** belongs just below the introduction when the PR adds,
+changes, removes or relies on a flag for the feature. For a removal, say
+what changes for users. Distinguish a default from a verified live setting.
 
-Bad:
-> Removed implicit workspace carry-over from every "new thread" entry point
-> (cmd+n / cmd+shift+o, sidebar v1/v2 buttons, command palette). New threads
-> inherit only the project from context; branch, worktree, and env mode always
-> come from the configured defaults. Deleted buildContextualThreadOptions,
-> startNewThreadInProjectFromContext, and the v1 sidebar's seed-context machinery.
+**What changed** uses short bullets checked against the final diff. For
+visible changes, put screenshots from verification beside the behavior they
+show. Each should show something distinct. Prefer a short recording when a
+still image can't show the interaction. Let visuals replace prose.
+Collapse extra evidence in `<details>` if it interrupts the description.
+Use safe sample data and attachments or links reviewers can open. Never
+link to local proof files.
 
-Good:
-> The "new worktree" default was ignored when starting new threads on existing
-> worktrees.
->
-> ## What changed
-> - New threads always use your configured branch, worktree, and env mode.
+**Verification** gives one line per meaningful check. Group related checks,
+quote a short response or before-and-after result when useful, and leave
+out full logs. Report only what ran, flag important gaps and update results
+in place. Include reproduction steps only when they show something the
+automated checks miss.
 
-**Verification** lists the checks that actually ran. Give each check one line:
-what ran and the result. Add the `Check it yourself` line only when a hand
-check shows something the tests do not. Do not present untested work as tested.
-When verification finishes later, update the section.
+**Dependencies** lists only outstanding prerequisites. Check what would
+break and specify whether the dependency blocks merging, deployment or
+enabling the feature. For example, if the screen is hidden behind a flag,
+its API may only need to be deployed before the screen is enabled.
 
-**Action needed** lists what the merger must do before or after the merge,
-breaking changes included. Leave the section out when there is nothing to do.
+**Action needed** is only for extra manual steps the merger must perform.
+Explain the consequence of skipping each step. Omit routine merges and
+deployments, automatic migrations, unchanged defaults, optional activation,
+suggested checks and future cleanup. Never add a placeholder for no action.
+
+## Attribution
 
 By default, the description ends with its last section and has no attribution.
 Add attribution only when the active instructions allow restricted actions in
