@@ -44,7 +44,7 @@ Keep real Jira URLs and personal repository allowlists in the gitignored
 - Write short, concrete instructions. Say when a rule applies and what to do.
   Separate requirements from recommendations. State each rule once and link
   to longer explanations where needed.
-- Register new skills, agents and hooks in `config.defaults.json`. Leave
+- Register new skills and hooks in `config.defaults.json`. Leave
   `mcp.jira.instances` and `allow.restricted` empty in the shipped file.
 - When writing a skill, make clear that an explicit user choice overrides
   the default. Explain what `none` means if a list can be empty.
