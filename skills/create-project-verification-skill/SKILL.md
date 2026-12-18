@@ -380,7 +380,10 @@ Write `PROJECT.md`, about 10 KB, with these sections:
   - After a click that navigates, wait for the new URL or state before the next check.
   - After `goto` or `reload`, wait for an element only the client renders before the first
     click. A click before the page is interactive does nothing.
-  - A `confirm()` dialog blocks every command until it is handled.
+  - A dialog nothing answers (`alert()`, `confirm()`, a `beforeunload` unsaved-changes
+    prompt) fails the `run-code` call that opened it after 30 s, and blocks every later
+    command. Register `page.once('dialog', dialog => dialog.accept())` in the same call,
+    before the action that opens it.
   - A role name matches as a substring unless `exact: true`.
   - The `run-code` function runs in a bare sandbox. Node and browser globals such as `URL`,
     `require` and `console` are not there, so parse URLs and log inside `page.evaluate`, or
