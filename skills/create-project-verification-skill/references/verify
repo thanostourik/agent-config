@@ -835,20 +835,20 @@ run_feature() {
   hold_copy "$alone"
   hold_share "$group"
   local ticket="" lock_end=$EPOCHREALTIME
-  take_room "$total" "$alone$group" > "$run/waits-$feature" || {
+  take_room "$total" "$alone$group" >> "$run/waits" || {
     exec 4>&- 6>&- 7>&-
     rm -rf "$cache/drive/.lock-$feature"
     echo "verify: could not reserve room for $feature" >&2
     return 1
   }
   local admitted=$EPOCHREALTIME
-  local waited=$((SECONDS - start))
-  echo "locks ${queued/,/.} ${lock_end/,/.}" >> "$run/waits-$feature"
+  local wait_us=$(( ${admitted/[.,]/} - ${queued/[.,]/} ))
+  echo "locks ${queued/,/.} ${lock_end/,/.} $wait_us" >> "$run/waits"
   start=$SECONDS
   rm -rf "$dir" "$cache/evidence/$feature"
   mkdir -p "$dir" "$cache/evidence/$feature"
   echo "$limit" > "$dir/deadline"
-  echo "$waited" > "$dir/waited"
+  echo $(((wait_us + 500000) / 1000000)) > "$dir/waited"
   local timing=$run/time-$feature
   printf 'start %s %s\n' "${queued/,/.}" "${admitted/,/.}" > "$timing"
   part=$(header "$feature" needs)
@@ -1004,6 +1004,7 @@ drive() {
   if can_queue; then read -r drive_id < /proc/sys/kernel/random/uuid || return 1; fi
   run=$cache/drive/.run-$drive_id
   mkdir -p "$run"
+  : > "$run/waits"
   # A pass counts for this code only when the app was started on it: 'verify up' has run since the last edit outside the skill.
   fingerprint > "$run/files"
   code=""
@@ -1091,19 +1092,18 @@ drive() {
   pids+=($!)
   wait
   trap - INT TERM
-  local waited=0 duration
-  for feature in "$@"; do
-    if read -r duration 2> /dev/null < "$cache/drive/$feature/waited"; then waited=$((waited + duration)); fi
-  done
   echo
-  echo "Summary ($((SECONDS - started))s, $# features$( ((waited)) && echo ", ${waited}s of feature runs waiting for room on the machine"))"
-  if ((waited)); then
-    LC_ALL=C awk '
-      $1 == "locks" { locks += $3 - $2; next }
-      { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5 }
-      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f\n", cpu, memory, priority, locks, order }
-    ' "$run"/waits-*
-  fi
+  LC_ALL=C awk -v elapsed="$((SECONDS - started))" -v count="$#" '
+    $1 == "locks" { locks += $3 - $2; queued += $4; next }
+    { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5 }
+    END {
+      waited = int(queued / 1000000 + 0.5)
+      printf "Summary (%ds, %d features", elapsed, count
+      if (waited) printf ", %ds of feature runs waiting for room on the machine", waited
+      print ")"
+      if (waited) printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f\n", cpu, memory, priority, locks, order
+    }
+  ' "$run/waits"
   for lane in "$run"/lane-failed-*; do
     [[ -f "$lane" ]] && echo "lane $(cat "$lane") did not start; its features ran on the main copy (see $cache/launch-$(cat "$lane").log)"
   done
