@@ -13,7 +13,7 @@ cache=$VERIFY_SKILL/.cache
 : "${VERIFY_RUN_ID:=$(cat "$cache/run-id" 2> /dev/null || echo manual)}"
 : "${VERIFY_SESSION:=manual}"
 : "${VERIFY_DIR:=$cache/manual/$VERIFY_SESSION}"
-mkdir -p "$VERIFY_DIR" "$cache/pw-out" "$cache/pw-idle"
+[[ -d $VERIFY_DIR && -d $cache/pw-out && -d $cache/pw-idle ]] || mkdir -p "$VERIFY_DIR" "$cache/pw-out" "$cache/pw-idle"
 modules=$cache/pw/node_modules
 cli=$modules/playwright-core/lib/tools/cli-client/cli.js
 if [[ ! -f $cli ]]; then
@@ -22,7 +22,8 @@ fi
 session=$VERIFY_RUN_ID-$VERIFY_SESSION
 limit=${VERIFY_PW_TIMEOUT:-90}
 cli_in() {
-  (cd "$cache/pw-out" && PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 timeout -k 5 "$limit" node "$cli" -s="$1" "${@:2}" 2>&1)
+  cd "$cache/pw-out" || return 1
+  PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 timeout -k 5 "$limit" node "$cli" -s="$1" "${@:2}" 2>&1
   local status=$?
   ((status == 124 || status == 137)) && printf '### Error\npw.sh: the call ran over %s s and was stopped (VERIFY_PW_TIMEOUT sets the limit)\n' "$limit"
   return "$status"
@@ -30,7 +31,7 @@ cli_in() {
 
 for marker in "$cache/pw-idle"/*; do
   [[ -f $marker ]] && ((EPOCHSECONDS - $(stat -c %Y "$marker") > 120)) || continue
-  cli_in "${marker##*/}" close > /dev/null
+  (cli_in "${marker##*/}" close) > /dev/null
   rm -f "$marker"
 done
 
@@ -60,13 +61,13 @@ if [[ ${1:-} == run-code ]]; then
   # A hidden navigation bypasses the CLI's separate five-second wait for outstanding requests.
   args=(run-code "async page => { page.setDefaultTimeout(30000); try { return await ($2)(page); } finally { await page.evaluate(() => { const frame = document.createElement('iframe'); frame.hidden = true; frame.src = '/favicon.ico?verify-settle=' + Date.now(); document.body.append(frame); }).catch(() => {}); } }" "${@:3}")
 fi
-start=$(date +%s.%N)
+start=$EPOCHREALTIME
 if [[ ${1:-} == open ]]; then
   [[ -z ${VERIFY_FEATURE:-} ]] && "$VERIFY_SKILL/bin/verify" room
   grep -qxF "$session" "$VERIFY_DIR/pw-sessions" 2> /dev/null || echo "$session" >> "$VERIFY_DIR/pw-sessions"
   grep -qxF "$session" "$cache/pw-sessions-$VERIFY_RUN_ID" 2> /dev/null || echo "$session" >> "$cache/pw-sessions-$VERIFY_RUN_ID"
   ws=$(endpoint) || { echo "$ws" >&2; exit 1; }
-  out=$(cli_in "$session" attach --endpoint="$ws")
+  out=$(cli_in "$session" attach --endpoint="$ws") || { printf '%s\n' "$out" >&2; exit 1; }
   # attach, unlike open, does not grant clipboard-write; combine grantPermissions and goto into one CLI call.
   if [[ -n ${2:-} && $2 != about:blank ]]; then
     url_json=$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\"/g')
@@ -74,16 +75,21 @@ if [[ ${1:-} == open ]]; then
   else
     out+=$'\n'$(cli_in "$session" --raw run-code "async page => page.context().grantPermissions(['clipboard-write'])")
   fi
-  status=0
+  status=$?
 else
   out=$(cli_in "$session" --raw "${args[@]}")
   status=$?
 fi
 [[ -z ${VERIFY_FEATURE:-} ]] && touch "$cache/pw-idle/$session"
-LC_ALL=C printf '%s %.1fs %s\n' "$(date +%T)" "$(echo "$(date +%s.%N) - $start" | bc)" "${args[*]:0:2}" | tr '\n' ' ' | cut -c1-300 >> "$VERIFY_DIR/pw-calls.log"
-echo >> "$VERIFY_DIR/pw-calls.log"
+end=$EPOCHREALTIME
+elapsed=$(( (${end/[.,]/} - ${start/[.,]/}) / 1000 ))
+case ${1:-} in
+  open|run-code|snapshot|screenshot|close) operation=$1 ;;
+  *) operation=other ;;
+esac
+printf '%(%T)T %dms %s\n' -1 "$elapsed" "$operation" >> "$VERIFY_DIR/pw-calls.log"
 [[ ${1:-} == open ]] && printf '%s\n' "$out" > "$VERIFY_DIR/pw-open.out"
-if ((status)) || grep -q '^### Error' <<< "$out"; then
+if ((status)) || [[ $'\n'$out == *$'\n### Error'* ]]; then
   printf '%s\n' "$out" >&2
   exit 1
 fi
