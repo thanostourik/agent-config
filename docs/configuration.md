@@ -44,7 +44,7 @@ change. Copying an unchanged value pins it across future updates.
 | `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
 | `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
 | `skills.create-project-verification-skill.defaults` | Planners and recorders use Claude Sonnet 5.5 at medium effort. |
-| `skills.maintain-project-verification-skill.defaults` | Repository workers and repair recorders use Claude Sonnet 5.5 at medium effort. |
+| `skills.maintain-project-verification-skill.defaults` | Repair recorders use Claude Sonnet 5.5 at medium effort. |
 
 Each skill listed above accepts `provider`, `model` and `effort`.
 
@@ -62,9 +62,10 @@ use `skills.depatch.defaults.providers.<name>` when present.
 
 ### Verification workers
 
-Create and maintain choose their subagents independently, including workers
-they start while following a project's `FULL.md`. The `agents` section only
-controls installation.
+Create and maintain each choose the provider, model and effort for their
+planners and recorders. Claude Code runs them as the `verify-recorder` agent,
+which starts with a small context and sets no model of its own.
+`agents.verify-recorder.enabled` only controls whether sync installs it.
 
 For example, this optional `config.json` override makes maintenance inherit
 the session while creation keeps its shipped settings.
@@ -84,8 +85,8 @@ session's provider, model and effort unless the user chooses otherwise.
 The project files never receive the global skills' selection.
 
 After changing a preference, run `./sync --apply` here and start a fresh
-session. Older projects can remove their old launch commands with a
-[verification skill upgrade](verification.md#keep-up-with-this-repository).
+session. Older projects name a fixed model in their launch instructions
+until a [verification skill upgrade](verification.md#keep-up-with-this-repository).
 
 ### Change a skill default
 
