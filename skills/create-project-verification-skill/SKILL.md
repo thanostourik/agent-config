@@ -59,7 +59,7 @@ anything. Ask whether to replace it (delete and generate again), upgrade it with
   FULL.md             <generator>/references/full.md, with <app> filled in
   RECORDERS.md        copied from <generator>/references/recorders.md, unchanged
   PROJECT.md          this project's facts (step 3)
-  bin/verify          copied from <generator>/references/verify, unchanged (Linux queue needs python3 and flock)
+  bin/verify          copied from <generator>/references/verify, unchanged
   bin/lib.sh          copied from <generator>/references/lib.sh, unchanged
   bin/harvest         copied from <generator>/references/harvest, unchanged
   bin/areas           copied from <generator>/references/areas, unchanged (needs python3)
