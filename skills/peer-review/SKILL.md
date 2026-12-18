@@ -16,8 +16,14 @@ These rules apply to all reviewers. Include them in every custom prompt.
 
 ## Choose reviewers
 
-Use only the reviewers the user names. Otherwise use `{{defaults.reviewers}}`
-(`none` means an empty list). If the list is empty, report it and stop.
+Use only the reviewers the user names. Otherwise pick from this ordered list:
+`{{defaults.reviewers}}` (`none` means an empty list). If the list is empty,
+report it and stop.
+
+Start the first two that are not your own provider. If one cannot run or
+fails, start the next in the list in its place, with your own provider last.
+Your own provider is `claude` for Claude, `codex` for GPT, `gemini` for Gemini
+and `grok` or `cursor-grok` for Grok.
 
 Use the user's model and effort when specified. Otherwise use these defaults.
 
@@ -88,7 +94,7 @@ lists blocked actions or says the Git state changed. Mention those notes as
 gaps if they affect the findings. A review failed only if it produced no
 report, stopped partway or never inspected the target.
 
-Report the target, reviewers, models, effort and gaps. In a loop return the
+Report the target, reviewers, replacements, models, effort and gaps. In a loop return the
 findings to the main agent for assessment. For standalone reviews verify
 findings against the source, combine duplicates and distinguish confirmed
 problems from unresolved concerns and disagreements.
