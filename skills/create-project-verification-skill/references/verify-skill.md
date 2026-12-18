@@ -238,7 +238,10 @@ pw.sh run-code "async page => {
 }"
 ```
 
-`verify lint` checks the format. The rules below are about what goes in it.
+`verify lint` checks the format. Performance hints flag fixed delays, network idle,
+direct browser launches and consecutive identical opens, navigation or waits. Inspect
+each hint in context. A hint alone never fails a recipe. Keep intentional repetitions
+that prove behavior, such as a second reload to check persistence.
 
 ### Header
 
