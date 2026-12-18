@@ -88,6 +88,12 @@ def render_defaults(sources, config, section, name):
 def render_skill_markdown(skill, config):
     markdown = {file: file.read_bytes().decode("utf-8") for file in sorted(skill.rglob("*"))
                 if file.is_file() and file.suffix.lower() == ".md"}
+    entry = skill / "SKILL.md"
+    recorder = (config.get("agents") or {}).get("verify-recorder", {})
+    settings = recorder.get("defaults", {}) if recorder.get("enabled", True) else {}
+    choice = ", ".join(f"{key} `{value}`" for key, value in settings.items() if value != "inherit")
+    markdown[entry] = render_marker(markdown[entry], "{{agents.verify-recorder}}",
+                                    choice or "the current session's settings", entry)
     rendered = render_defaults(markdown, config, "skills", skill.name)
     urls = foblet_urls(config)
     return {file: render_marker(render_allow(contents, config, file),

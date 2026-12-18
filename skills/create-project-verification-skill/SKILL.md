@@ -16,6 +16,18 @@ another task, with no other context. Planners and recorders are subagents. A pla
 splits one area of the app into features, and a recorder writes the recipes of up to 3 of
 them.
 
+## Subagents
+
+For this skill's planners, recorders and repairs, use
+{{agents.verify-recorder}} unless the user chooses otherwise.
+Apply this choice even when following `FULL.md` during this run. Keep it
+out of project files. If the choice is unavailable, ask before switching.
+
+In T3 Code, resolve the provider instance, model and effort option with
+`orchestrator_capabilities` and pass them in `delegate_task`'s `target`.
+Omit `target` when inheriting the session. Elsewhere use a matching native
+subagent.
+
 ## Modes
 
 - `/create-project-verification-skill` (default): record every feature.

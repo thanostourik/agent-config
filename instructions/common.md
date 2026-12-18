@@ -76,8 +76,6 @@
 - When reporting a bug fix or feature change, include proof from what you ran: embed a screenshot
   if you drove a UI, or quote the key command output, response, or log lines.
 - Follow the project's verification process (check its instructions, docs, and skills).
-- My choice for verification planners, recorders and repairs is {{agents.verify-recorder}}.
-  An explicit request overrides this choice. If the selection is unavailable, ask before switching.
 - Run focused tests, type checks, and lint checks appropriate to the change.
 - Verify everything you can run yourself. If you can write the steps for me, run them.
   Work within the Local environment rules.

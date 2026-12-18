@@ -43,7 +43,7 @@ change. Copying an unchanged value pins it across future updates.
 | `default_provider` | `inherit` uses the current session's provider, model and effort. |
 | `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
 | `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
-| `agents.verify-recorder.defaults` | Verification planners, recorders and repairs use Claude Sonnet 5.5 at medium effort. |
+| `agents.verify-recorder.defaults` | Subagents of the global create and maintain skills use Claude Sonnet 5.5 at medium effort. |
 
 Both `defaults` entries accept `provider`, `model` and `effort`.
 
@@ -61,18 +61,19 @@ use `skills.depatch.defaults.providers.<name>` when present.
 
 ### Verification workers
 
-Sync puts your `agents.verify-recorder.defaults` choice in your personal
-instructions. It also installs the native Claude Code recorder when Claude
-is selected. An explicit choice for a run takes precedence. Set
-`"provider": "inherit"` to use your current session instead of a fixed provider.
+Only `create-project-verification-skill` and `maintain-project-verification-skill`
+use `agents.verify-recorder.defaults` for their subagents. This includes
+workers they start while following a project's `FULL.md`. A choice you make
+for a run takes precedence. To use the session for both skills, set
+`"provider": "inherit"` under `agents.verify-recorder.defaults`.
 
-The project's `FULL.md` asks for a fresh subagent for each planner, recorder
-and repair. Each developer's session chooses how to run it. Developers
-without a preference inherit their session's provider, model and effort.
+Running `/verify-<app>` or `/verify-<app> full` directly inherits the current
+session's provider, model and effort unless the user chooses otherwise.
+The project files never receive the global skills' selection.
 
-After changing a personal preference, run `./sync --apply` here and start
-a fresh session. Project files stay the same. Older projects can remove
-their old launch commands with a [verification skill upgrade](verification.md#keep-up-with-this-repository).
+After changing a preference, run `./sync --apply` here and start a fresh
+session. Older projects can remove their old launch commands with a
+[verification skill upgrade](verification.md#keep-up-with-this-repository).
 
 ### Change a skill default
 
@@ -184,8 +185,9 @@ nested objects.
 
 Native agent definitions use `{{defaults.model}}` and `{{defaults.effort}}`.
 The [agent provider](#models-and-effort) selects the tool and supplies both
-fields unless overridden. In `instructions/common.md`, `{{agents.verify-recorder}}`
-inserts the resolved personal choice for [verification workers](#verification-workers).
+fields unless overridden. In the global create and maintain skills' `SKILL.md`
+files, `{{agents.verify-recorder}}` inserts the resolved choice for
+[verification workers](#verification-workers).
 
 - Each key starts with a lowercase ASCII letter and uses lowercase letters,
   digits, underscores or hyphens.

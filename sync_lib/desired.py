@@ -4,8 +4,8 @@ from .common import JIRA_URLS, ROOT, SKILL_DESTINATIONS, TOOLS, is_enabled
 from .jira import foblet_urls, jira_servers
 from .mcp import (MCP_JSON, MCP_TOML, mcp_gui_env, opencode_server, stdio_server,
                   toml_server)
-from .skills import (JIRA_FOBLET, render_allow, render_defaults, render_marker,
-                     render_skill_markdown, skill_harnesses)
+from .skills import (JIRA_FOBLET, render_allow, render_defaults, render_skill_markdown,
+                     skill_harnesses)
 
 
 CURSOR_HEADER = "---\ndescription: Personal agent configuration\nglobs: \nalwaysApply: true\n---\n\n"
@@ -18,12 +18,7 @@ def desired_files(config, home, hooks_by_tool):
     skill_names = set()
     agent_names = set()
     agents = config.get("agents") or {}
-    recorder = agents.get("verify-recorder", {})
-    settings = recorder.get("defaults", {}) if recorder.get("enabled", True) else {}
-    choice = ", ".join(f"{key} `{value}`" for key, value in settings.items() if value != "inherit")
-    source = ROOT / "instructions/common.md"
-    common = render_marker(source.read_text().strip(), "{{agents.verify-recorder}}",
-                           choice or "the current session's settings", source)
+    common = (ROOT / "instructions/common.md").read_text().strip()
 
     for tool, destinations in TOOLS.items():
         specific = (ROOT / f"instructions/{tool}.md").read_text().strip()

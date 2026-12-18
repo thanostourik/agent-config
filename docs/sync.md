@@ -27,8 +27,8 @@ Change tool paths in `TOOLS` and `SKILL_DESTINATIONS` in
 
 - Sync joins the shared instructions and each tool's instructions in that
   order. It skips an empty result and adds the rules header for Cursor.
-- Sync fills in the [verification worker preference](configuration.md#verification-workers)
-  in personal instructions and renders [settings markers](configuration.md#markdown-markers)
+- Sync renders the [verification worker preference](configuration.md#verification-workers)
+  in the global create and maintain skills and fills in [settings markers](configuration.md#markdown-markers)
   in matching native agent definitions. Agents without a provider install
   for every tool with a definition.
 - Each [skill](configuration.md#adding-a-skill) includes its whole folder.
