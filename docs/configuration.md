@@ -32,22 +32,50 @@ next `./sync --apply` removes it from every tool.
 { "skills": { "bro": { "enabled": false } } }
 ```
 
+### Models and effort
+
+`providers` in [config.defaults.json](../config.defaults.json) sets the shared
+model and effort for each provider. Set either field in `config.json` to change it
+everywhere that uses the shared value. To change one skill or agent, set that
+field under its `defaults.providers`. Explicit requests always win.
+
+For example, use the same Claude model for peer review and depatch, but a
+different effort for depatch alone.
+
+```json
+{
+  "providers": {
+    "claude": { "model": "example-model", "effort": "high" }
+  },
+  "skills": {
+    "depatch": {
+      "defaults": {
+        "providers": { "claude": { "effort": "medium" } }
+      }
+    }
+  }
+}
+```
+
+- `depatch` inherits the current session. In this example, `depatch with claude`
+  uses `example-model` at medium effort and `peer review with claude` uses it at high effort.
+- Existing `skills.peer-review.defaults.providers` overrides still apply to peer
+  review alone. Move them to the top-level `providers` to share them.
+- `agents.verify-recorder.defaults.providers.claude` sets both fields for the
+  Claude recorder and its CLI fallback. Sync updates the agent and the verification
+  generator. Existing projects pick up the new fallback when their verification
+  skill is upgraded.
+
 ### Change a skill default
 
-Some skills expose a `defaults` object in `config.defaults.json` (for example reviewer
-lists, models, effort levels, and default Jira assignee). Copy the key you want into
-`config.json` and give it a new value. A list replaces the whole shipped list.
+Use `skills.<name>.defaults` for settings such as the Jira assignee, reviewer
+order or review loop budget. A list replaces the whole shipped list.
 
 ```json
 {
   "skills": {
     "peer-review": {
-      "defaults": {
-        "reviewers": ["codex", "claude", "gemini"],
-        "providers": {
-          "codex": { "model": "<model id>" }
-        }
-      }
+      "defaults": { "reviewers": ["codex", "claude", "gemini"] }
     },
     "peer-review-loop": {
       "defaults": {
@@ -59,14 +87,14 @@ lists, models, effort levels, and default Jira assignee). Copy the key you want 
 }
 ```
 
-Both skills use the same ordered `reviewers` list. The main agent runs the first
-two that are not its own provider, in parallel. If one cannot run or fails, the
-next in the list takes its place, with the agent's own provider last.
-The example changes only Codex's model and keeps its shipped effort. An explicit
-request takes precedence. The loop can stop after one clean round. It extends
-the budget for serious security, data loss or state management bugs.
+Each reviewer must be a configured provider. Both skills use this ordered list.
+By default the main agent runs the first two reviewers from other providers
+in parallel. If one fails, the next takes its place, with the agent's own
+provider last. An empty list disables automatic selection. The loop can stop
+after one clean round. It extends the budget for serious security, data loss
+or state management bugs.
 
-When migrating overrides, move each `codex_model` or `codex_effort` value to
+When migrating older overrides, move each `codex_model` or `codex_effort` value to
 `providers.codex.model` or `providers.codex.effort` as nested objects. Do the
 same for the other providers, using `cursor-grok` for `cursor_grok`. Rename
 `rounds` and `max_rounds` to `round_budget` and `extended_round_budget`.
@@ -139,19 +167,23 @@ The tool keys are `claude-code`, `codex`, `grok`, `opencode`, `cursor` and
 
 ### Markdown markers
 
-To expose a configurable value, write `{{defaults.<name>}}` in any Markdown
-file in the skill. Declare its shipped value under
-`skills.<skill>.defaults.<name>` in `config.defaults.json`. Dots select nested
-objects. For example, `{{defaults.providers.codex.model}}` reads the model in
-the [override example](#change-a-skill-default).
+Use `{{providers.claude.model}}` and `{{providers.claude.effort}}` in skill
+Markdown or agent definitions. Substitute any configured provider name.
+Sync resolves each field from the [local override or shared settings](#models-and-effort).
+The marker stays the same when you add or remove an override. To reuse an
+agent's selection in its launch instructions, use a marker such as
+`{{agents.verify-recorder.providers.claude.model}}`.
+
+For other settings, `{{defaults.<name>}}` reads `skills.<skill>.defaults.<name>`
+or `agents.<agent>.defaults.<name>`. Dots select nested objects.
 
 - Each key starts with a lowercase ASCII letter and uses lowercase letters,
   digits, underscores or hyphens.
 - Use a nonempty single-line string without surrounding whitespace, `{{`
   or `}}`, or a list of such strings. Sync joins lists with a comma and a
   space. An empty list renders as `none`.
-- Every marker needs a value and every configured default needs a marker.
-  Sync checks both directions even for disabled skills.
+- Every marker needs a value and every local default needs a matching marker.
+  Sync checks both directions even for disabled skills and agents.
 
 Two other markers use the same list formatting. `{{allow.restricted}}` works
 in instructions and skill Markdown. It inserts the

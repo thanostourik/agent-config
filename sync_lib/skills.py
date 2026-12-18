@@ -6,7 +6,7 @@ from .jira import foblet_urls
 
 DEFAULT_KEY = r"[a-z][a-z0-9_-]*"
 DEFAULT_PATH = rf"{DEFAULT_KEY}(?:\.{DEFAULT_KEY})*"
-SKILL_DEFAULT = re.compile(r"\{\{defaults\.(" + DEFAULT_PATH + r")\}\}")
+SETTING = re.compile(r"\{\{((?:defaults|providers|agents)\." + DEFAULT_PATH + r")\}\}")
 
 
 ALLOW_RESTRICTED = "{{allow.restricted}}"
@@ -58,30 +58,44 @@ def render_allow(contents, config, source):
     return render_marker(contents, ALLOW_RESTRICTED, restricted, source)
 
 
-def render_skill_markdown(skill, config):
-    markdown = {file: file.read_bytes().decode("utf-8") for file in sorted(skill.rglob("*"))
-                if file.is_file() and file.suffix.lower() == ".md"}
+def render_defaults(sources, config, section, name):
+    entry = (config.get(section) or {}).get(name, {})
+    local = {key if key.startswith("providers.") else f"defaults.{key}": value
+             for key, value in entry.get("defaults", {}).items()}
+    shared = {f"providers.{provider}.{field}": value
+              for provider, settings in config.get("providers", {}).items()
+              for field, value in settings.items()}
+    values = shared | local
+    for agent, settings in (config.get("agents") or {}).items():
+        overrides = settings.get("defaults", {})
+        for key, value in shared.items():
+            values[f"agents.{agent}.{key}"] = overrides.get(key, value)
+
     declared = set()
-    for file, contents in markdown.items():
-        declared.update(SKILL_DEFAULT.findall(contents))
-        if re.search(r"\{\{\s*defaults\b", SKILL_DEFAULT.sub("", contents)):
-            raise ValueError(f"{file}: malformed defaults marker; "
-                             "use {{defaults.name}}")
-    entry = (config.get("skills") or {}).get(skill.name, {})
-    values = entry.get("defaults", {})
-    unknown = values.keys() - declared
+    for file, contents in sources.items():
+        declared.update(SETTING.findall(contents))
+        if re.search(r"\{\{\s*(?:defaults|providers|agents)\b", SETTING.sub("", contents)):
+            raise ValueError(f"{file}: malformed settings marker")
+    unknown = local.keys() - declared
     if unknown:
-        raise ValueError(f"configuration skills.{skill.name}.defaults has unsupported "
+        raise ValueError(f"configuration {section}.{name} has unsupported "
                          f"options: {', '.join(sorted(unknown))}")
     missing = declared - values.keys()
     if missing:
-        raise ValueError(f"configuration skills.{skill.name}.defaults is missing "
+        raise ValueError(f"configuration {section}.{name} is missing "
                          f"values: {', '.join(sorted(missing))}")
+    return {file: SETTING.sub(lambda match: render_skill_default(values[match[1]]), contents)
+            for file, contents in sources.items()}
+
+
+def render_skill_markdown(skill, config):
+    markdown = {file: file.read_bytes().decode("utf-8") for file in sorted(skill.rglob("*"))
+                if file.is_file() and file.suffix.lower() == ".md"}
+    rendered = render_defaults(markdown, config, "skills", skill.name)
     urls = foblet_urls(config)
-    return {file: render_marker(render_allow(
-                SKILL_DEFAULT.sub(lambda match: render_skill_default(values[match[1]]),
-                                  contents), config, file), JIRA_FOBLET, urls, file).encode("utf-8")
-            for file, contents in markdown.items()}
+    return {file: render_marker(render_allow(contents, config, file),
+                                JIRA_FOBLET, urls, file).encode("utf-8")
+            for file, contents in rendered.items()}
 
 
 def skill_harnesses(entry):

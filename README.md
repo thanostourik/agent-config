@@ -63,6 +63,9 @@ you want to change. Git ignores `config.json`. This example disables `bro` in ev
 { "skills": { "bro": { "enabled": false } } }
 ```
 
+Set [models and effort](docs/configuration.md#models-and-effort) under `providers`.
+Each skill or agent can override either field under `defaults.providers`.
+
 Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)
 for all settings and sync commands.
 

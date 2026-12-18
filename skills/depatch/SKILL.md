@@ -51,9 +51,22 @@ A reviewer who never saw the target's code, its history, or this conversation
 designs the target from scratch, and then compares that design with the real
 code. You wrote or discussed the target, so you do not compare.
 
-Start one fresh subagent for this. In T3 Code use `delegate_task` with
-`mode: "async"`. Otherwise use the tool's own subagent. Use the current
-provider and model unless the user chose others.
+Start one fresh subagent. By default inherit the current provider, model
+and effort. When the user names a provider (for example, `depatch with claude`),
+use its defaults below. An explicit model or effort always wins.
+
+| Provider | Model | Effort |
+| --- | --- | --- |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` |
+| `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` |
+| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` |
+| `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` |
+
+In T3 Code use `delegate_task` with `mode: "async"`. For overrides, check
+`orchestrator_capabilities` and pass the selected provider, model and effort
+in `target`. Outside T3 use the tool's own subagent. If a requested choice
+is unavailable or ambiguous, ask the user before proceeding.
 
 Give the reviewer only:
 

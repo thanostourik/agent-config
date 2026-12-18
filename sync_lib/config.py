@@ -3,9 +3,10 @@ import re
 
 from .common import ROOT
 from .jira import jira_servers
-from .skills import flatten_defaults
+from .skills import DEFAULT_KEY, flatten_defaults
 
 
+PROVIDER_VALUE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:/@+\[\]-]*")
 ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
 
 
@@ -18,6 +19,22 @@ def merge_config(defaults, overrides):
     return merged
 
 
+def validate_providers(providers, path, shared=None):
+    if not isinstance(providers, dict):
+        raise ValueError(f"{path} must be an object")
+    fields = {"model", "effort"}
+    for name, settings in providers.items():
+        if not re.fullmatch(DEFAULT_KEY, name) or (shared is not None and name not in shared):
+            raise ValueError(f"{path}: unknown provider {name}")
+        if (not isinstance(settings, dict) or not settings or settings.keys() - fields
+                or (shared is None and settings.keys() != fields)):
+            raise ValueError(f"{path}.{name} must specify model and effort "
+                             "(overrides may specify just one)")
+        for key, value in settings.items():
+            if not isinstance(value, str) or not PROVIDER_VALUE.fullmatch(value):
+                raise ValueError(f"invalid {path}.{name}.{key}: expected a single identifier")
+
+
 def load_config():
     data = {}
     for name in ("config.defaults.json", "config.json"):
@@ -28,6 +45,8 @@ def load_config():
         if not isinstance(layer, dict):
             raise ValueError(f"{name} must be a JSON object")
         data = merge_config(data, layer)
+    providers = data.get("providers", {})
+    validate_providers(providers, "configuration providers")
     for section in ("skills", "agents", "hooks"):
         items = data.get(section)
         if items is None:
@@ -40,11 +59,19 @@ def load_config():
             if "enabled" in entry and not isinstance(entry["enabled"], bool):
                 raise ValueError(
                     f"configuration {section}.{name}.enabled must be true or false")
-            if section == "skills" and "defaults" in entry:
+            if section in ("skills", "agents") and "defaults" in entry:
                 defaults = entry["defaults"]
+                path = f"configuration {section}.{name}.defaults"
                 if not isinstance(defaults, dict):
-                    raise ValueError(f"configuration skills.{name}.defaults must be an object")
-                entry["defaults"] = flatten_defaults(defaults, f"configuration skills.{name}.defaults")
+                    raise ValueError(f"{path} must be an object")
+                if "providers" in defaults:
+                    validate_providers(defaults["providers"], f"{path}.providers", providers)
+                entry["defaults"] = flatten_defaults(defaults, path)
+    review = (data.get("skills") or {}).get("peer-review", {})
+    reviewers = review.get("defaults", {}).get("reviewers", [])
+    if not isinstance(reviewers, list) or set(reviewers) - providers.keys():
+        raise ValueError("configuration skills.peer-review.defaults.reviewers must list "
+                         f"configured providers ({', '.join(providers)})")
     allow = data.get("allow", {})
     if not isinstance(allow, dict) or allow.keys() - {"restricted"}:
         raise ValueError("configuration allow must be an object whose only key is restricted")

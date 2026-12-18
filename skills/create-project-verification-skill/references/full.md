@@ -83,15 +83,20 @@ example and a phone example) in one call: it validates each map, writes
 `.cache/brief/common.md` and one brief per group file, and prints the groups heaviest first.
 When the environment is up, start one recorder
 per group file, every group at once, in that heaviest-first order. Their feature runs wait
-in the machine's queue, so they need no limit of their own. In T3 Code use `delegate_task`
-with `mode: "async"`. Otherwise use your tool's own background subagent: the agent type
-`verify-recorder` when your tool lists it, else its fast model (such as `sonnet`) when it
-offers one. When your tool will not start more subagents:
+in the machine's queue, so they need no limit of their own.
+
+In T3 Code use `delegate_task` with `mode: "async"`. Outside T3 use your tool's
+`verify-recorder` agent when available, otherwise a fast background subagent.
+For Claude use `{{agents.verify-recorder.providers.claude.model}}` at
+`{{agents.verify-recorder.providers.claude.effort}}` effort. An explicit user
+choice always wins, including for CLI launches.
+
+When your tool will not start more subagents:
 
 - If your session runs commands without asking, start the rest as headless sessions of your
   own CLI, in the background, from the repository root. Give each the short prompt, and
   send its output to `.cache/recorders/<area>.<n>.log`:
-  `claude -p "<short prompt>" --model sonnet --permission-mode bypassPermissions` or
+  `claude -p "<short prompt>" --model '{{agents.verify-recorder.providers.claude.model}}' --effort '{{agents.verify-recorder.providers.claude.effort}}' --permission-mode bypassPermissions` or
   `codex exec -m <model> --full-auto "<short prompt>"`. Each is a process of its own, so run
   `verify room` before starting each one: it returns once the machine has room.
 - Otherwise start the next wave of queued planners or recorders as slots free up (batching

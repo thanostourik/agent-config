@@ -4,7 +4,8 @@ from .common import JIRA_URLS, ROOT, SKILL_DESTINATIONS, TOOLS, is_enabled
 from .jira import foblet_urls, jira_servers
 from .mcp import (MCP_JSON, MCP_TOML, mcp_gui_env, opencode_server, stdio_server,
                   toml_server)
-from .skills import JIRA_FOBLET, render_allow, render_skill_markdown, skill_harnesses
+from .skills import (JIRA_FOBLET, render_allow, render_defaults, render_skill_markdown,
+                     skill_harnesses)
 
 
 CURSOR_HEADER = "---\ndescription: Personal agent configuration\nglobs: \nalwaysApply: true\n---\n\n"
@@ -15,6 +16,7 @@ def desired_files(config, home, hooks_by_tool):
     files = {}
     executable = set()
     skill_names = set()
+    agent_names = set()
     common = (ROOT / "instructions/common.md").read_text().strip()
 
     for tool, destinations in TOOLS.items():
@@ -29,9 +31,15 @@ def desired_files(config, home, hooks_by_tool):
         agents_dir = ROOT / "agents" / tool
         if agents_dir.is_dir():
             for agent in sorted(agents_dir.iterdir()):
-                if (agent.is_file() and agent.read_text().strip()
-                        and is_enabled(config, "agents", agent.stem)):
-                    files[home / destinations["agents"] / agent.name] = agent.read_bytes()
+                if not agent.is_file():
+                    continue
+                contents = agent.read_bytes().decode("utf-8")
+                if not contents.strip():
+                    continue
+                agent_names.add(agent.stem)
+                rendered = render_defaults({agent: contents}, config, "agents", agent.stem)
+                if is_enabled(config, "agents", agent.stem):
+                    files[home / destinations["agents"] / agent.name] = rendered[agent].encode()
 
     for entry in sorted((ROOT / "skills").glob("*/SKILL.md")):
         skill = entry.parent
@@ -54,11 +62,12 @@ def desired_files(config, home, hooks_by_tool):
                     if file.stat().st_mode & 0o111:
                         executable.add(target)
 
-    unknown = {name for name, entry in (config.get("skills") or {}).items()
-               if entry.get("defaults") and name not in skill_names}
-    if unknown:
-        raise ValueError(f"configuration defaults name no populated skill: "
-                         f"{', '.join(sorted(unknown))}")
+    for section, names in (("skills", skill_names), ("agents", agent_names)):
+        unknown = {name for name, entry in (config.get(section) or {}).items()
+                   if entry.get("defaults") and name not in names}
+        if unknown:
+            raise ValueError(f"configuration defaults name no populated {section} entry: "
+                             f"{', '.join(sorted(unknown))}")
 
     for tool, hooks in hooks_by_tool.items():
         if tool == "claude-code":
