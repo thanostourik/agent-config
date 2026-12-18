@@ -89,13 +89,15 @@ in the machine's queue, so they need no limit of their own.
 
 Read `verify-recorder` in `~/.config/agent-config/agents.json` once per run.
 Use its provider, model and effort for every planner, recorder and repair.
-If the file or entry is absent, inherit the current session. Explicit user
-choices win. When the user switches provider, use that provider's defaults
-for any model or effort they leave unspecified.
+Each `inherit` means keep that setting from the current session. If the file
+or entry is absent, inherit all three. Explicit user choices win. When the
+user names a provider, use its entry in `providers` in the same file for any
+model or effort they leave unspecified. Without that entry use the named
+provider's own defaults.
 
 - In T3 Code, resolve the provider instance, model ID and effort option with
   `orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
-  `target: {providerInstanceId, model, options}`. Omit `target` when inheriting.
+  `target: {providerInstanceId, model, options}`. Omit `target` when inheriting all three.
 - Outside T3 use a matching `verify-recorder` agent or background subagent
   only if it can run the selected provider, model and effort.
 - When slots fill up, queue the next wave, heaviest groups first. Batch

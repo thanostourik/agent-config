@@ -1,4 +1,5 @@
 {
+  "default_provider": "inherit",
   "providers": {
     "claude": { "model": "claude-opus-5-5", "effort": "high" },
     "codex": { "model": "gpt-6.3-astra", "effort": "high" },
@@ -15,7 +16,10 @@
     },
     "create-project-local-stack": { "enabled": true },
     "create-project-verification-skill": { "enabled": true },
-    "depatch": { "enabled": true },
+    "depatch": {
+      "enabled": true,
+      "defaults": { "provider": "default" }
+    },
     "draftie": { "enabled": true },
     "file-pr": { "enabled": true },
     "foblet-jira": { "enabled": true },

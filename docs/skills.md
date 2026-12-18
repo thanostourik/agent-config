@@ -26,7 +26,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 |---|---|
 | `peer-review` | Runs the named reviewers in parallel, or by default two that are not the main agent's own provider. Codex, Claude, Grok, Cursor Grok and Gemini report findings without editing the target. |
 | `peer-review-loop` | The main agent decides which findings to fix, verifies changes and repeats peer review as needed within the round budget. A fresh reviewer checks the evidence. Follow-up loops cover new commits. |
-| `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. It inherits the current model unless you name a reviewer, for example `depatch with claude`. |
+| `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. It uses the [configured blind reviewer](configuration.md#models-and-effort) unless you name one, for example `depatch with claude`. |
 
 ## Planning and writing
 

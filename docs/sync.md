@@ -27,7 +27,7 @@ Change tool paths in `TOOLS` and `SKILL_DESTINATIONS` in
 
 - Sync joins the shared instructions and each tool's instructions in that
   order. It skips an empty result and adds the rules header for Cursor.
-- Sync writes [agent selections](configuration.md#choose-the-verification-recorder)
+- Sync writes [agent selections](configuration.md#models-and-effort)
   to `~/.config/agent-config/agents.json` and fills in
   [settings markers](configuration.md#markdown-markers) in matching native
   agent definitions. Agents without a provider install for every tool with a definition.

@@ -21,7 +21,8 @@ def desired_files(config, home, hooks_by_tool):
                   if entry.get("defaults")}
     if selections:
         target = home / ".config/agent-config/agents.json"
-        files[target] = (json.dumps(selections, indent=2) + "\n").encode()
+        settings = {"providers": config.get("providers", {}), **selections}
+        files[target] = (json.dumps(settings, indent=2) + "\n").encode()
     common = (ROOT / "instructions/common.md").read_text().strip()
 
     for tool, destinations in TOOLS.items():

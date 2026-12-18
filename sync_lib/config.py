@@ -12,8 +12,7 @@ ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
 
 def merge_config(defaults, overrides):
     merged = defaults.copy()
-    if ("provider" in defaults and "provider" in overrides
-            and defaults["provider"] != overrides["provider"]):
+    if isinstance(defaults.get("provider"), str) and "provider" in overrides:
         merged.pop("model", None)
         merged.pop("effort", None)
     for key, value in overrides.items():
@@ -34,7 +33,9 @@ def validate_providers(providers, path, shared=None):
         raise ValueError(f"{path} must be an object")
     fields = {"model", "effort"}
     for name, settings in providers.items():
-        if not re.fullmatch(DEFAULT_KEY, name) or (shared is not None and name not in shared):
+        if name in ("default", "inherit") or not re.fullmatch(DEFAULT_KEY, name):
+            raise ValueError(f"{path}: invalid provider name {name}")
+        if shared is not None and name not in shared:
             raise ValueError(f"{path}: unknown provider {name}")
         if (not isinstance(settings, dict) or not settings or settings.keys() - fields
                 or (shared is None and settings.keys() != fields)):
@@ -43,15 +44,22 @@ def validate_providers(providers, path, shared=None):
         validate_model(settings, f"{path}.{name}")
 
 
-def agent_defaults(defaults, providers, path):
-    provider = defaults.get("provider")
-    if not isinstance(provider, str) or provider not in providers:
-        raise ValueError(f"{path}.provider must name a configured provider "
+def validate_provider(provider, providers, path):
+    if provider != "inherit" and (not isinstance(provider, str) or provider not in providers):
+        raise ValueError(f"{path} must be inherit or a configured provider "
                          f"({', '.join(providers)})")
-    if defaults.keys() - {"provider", "model", "effort"}:
-        raise ValueError(f"{path} accepts only provider, model and effort")
-    validate_model(defaults, path)
-    return providers[provider] | defaults
+
+
+def resolve_selection(defaults, providers, default_provider, path):
+    provider = defaults["provider"]
+    if provider == "default":
+        provider = default_provider
+    validate_provider(provider, providers, f"{path}.provider")
+    overrides = {key: defaults[key] for key in ("model", "effort") if key in defaults}
+    validate_model(overrides, path)
+    shared = providers.get(provider, {"model": "inherit", "effort": "inherit"})
+    local = defaults.get("providers", {}).get(provider, {})
+    return {"provider": provider, **shared, **local, **overrides}
 
 
 def load_config():
@@ -66,6 +74,8 @@ def load_config():
         data = merge_config(data, layer)
     providers = data.get("providers", {})
     validate_providers(providers, "configuration providers")
+    default_provider = data.get("default_provider", "inherit")
+    validate_provider(default_provider, providers, "configuration default_provider")
     for section in ("skills", "agents", "hooks"):
         items = data.get(section)
         if items is None:
@@ -83,11 +93,13 @@ def load_config():
                 path = f"configuration {section}.{name}.defaults"
                 if not isinstance(defaults, dict):
                     raise ValueError(f"{path} must be an object")
-                if section == "agents":
-                    entry["defaults"] = agent_defaults(defaults, providers, path)
-                    continue
+                if section == "agents" and ("provider" not in defaults or
+                                            defaults.keys() - {"provider", "model", "effort"}):
+                    raise ValueError(f"{path} requires a provider and accepts model and effort")
                 if "providers" in defaults:
                     validate_providers(defaults["providers"], f"{path}.providers", providers)
+                if "provider" in defaults:
+                    defaults.update(resolve_selection(defaults, providers, default_provider, path))
                 entry["defaults"] = flatten_defaults(defaults, path)
     review = (data.get("skills") or {}).get("peer-review", {})
     reviewers = review.get("defaults", {}).get("reviewers", [])

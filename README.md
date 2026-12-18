@@ -63,10 +63,10 @@ you want to change. Git ignores `config.json`. This example disables `bro` in ev
 { "skills": { "bro": { "enabled": false } } }
 ```
 
-Set [models and effort](docs/configuration.md#models-and-effort) under `providers`.
-Skills can override either field under `defaults.providers`. Choose the
-[verification recorder](docs/configuration.md#choose-the-verification-recorder)
-with `agents.verify-recorder.defaults.provider`.
+Choose `default_provider`. Set each provider's model and effort under `providers`.
+Override `provider`, `model` or `effort` for the blind reviewer in
+`skills.depatch.defaults` and for verification workers in
+`agents.verify-recorder.defaults`. See the [complete example](docs/configuration.md#models-and-effort).
 
 Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)
 for all settings and sync commands.
