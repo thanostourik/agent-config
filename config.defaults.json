@@ -12,7 +12,7 @@
     "catch-up": { "enabled": true },
     "create-jira-issue": {
       "enabled": true,
-      "defaults": { "assignee": "ato" }
+      "defaults": { "assignee": "none" }
     },
     "create-project-local-stack": { "enabled": true },
     "create-project-verification-skill": { "enabled": true },
