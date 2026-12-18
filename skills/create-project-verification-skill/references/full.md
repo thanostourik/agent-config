@@ -87,29 +87,10 @@ in the machine's queue, so they need no limit of their own.
 
 ### Launch a planner or recorder
 
-Read `verify-recorder` in `~/.config/agent-config/agents.json` once per run.
-Use its provider, model and effort for every planner, recorder and repair.
-Each `inherit` means keep that setting from the current session. If the file
-or entry is absent, inherit all three. Explicit user choices win. When the
-user names a provider, use its entry in `providers` in the same file for any
-model or effort they leave unspecified. Without that entry use the named
-provider's own defaults.
-
-- In T3 Code, resolve the provider instance, model ID and effort option with
-  `orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
-  `target: {providerInstanceId, model, options}`. Omit `target` when inheriting all three.
-- Outside T3 use a matching `verify-recorder` agent or background subagent
-  only if it can run the selected provider, model and effort.
-- When slots fill up, queue the next wave, heaviest groups first. Batch
-  4 to 6 newly free slots in one turn.
-- Outside T3, if no matching subagent is available and the session runs
-  commands without asking, use the selected provider's CLI in the background.
-  Run `verify room` before each launch. From the repository root, pass the
-  short prompt and log output to `.cache/recorders/<area>.<n>.log`.
-  - For Codex use `codex exec --sandbox workspace-write -m '<model>' -c 'model_reasoning_effort="<effort>"' "<short prompt>"`.
-  - For Claude use `claude -p "<short prompt>" --model '<model>' --effort '<effort>' --permission-mode bypassPermissions`.
-- If the selection is unavailable or ambiguous, ask before switching. When
-  inheriting without subagents or a CLI, do the work yourself.
+Start a fresh subagent for each planner, recorder and repair. Inherit the
+session's provider, model and effort unless the user has chosen otherwise
+for verification. When slots fill up, queue the next wave, heaviest groups
+first. Batch 4 to 6 newly free slots in one turn.
 
 Never block on a foreground command while planners or recorders run, or their returns
 reach you late. To wait for a result file in the background, name it by its absolute path
@@ -138,8 +119,8 @@ You are a recorder for verify-<app>, with the repository root <absolute path>. R
 follow "Record a group" from the first file for your group, <area>.<n>.
 ```
 
-Start a **fresh** recorder for each repair with the same settings and a slim brief.
-Resuming a finished recorder sends its 50k+ tokens of context on every turn. Run
+Give each repair recorder a slim brief. Resuming a finished recorder sends
+its 50k+ tokens of context on every turn. Run
 `bin/brief --repair-all` (or `bin/brief --repair <id> <feature>...` for at most 3 features
 per group) and give each batch this prompt:
 
