@@ -38,14 +38,13 @@ diff size with `git diff --shortstat <base>...HEAD`.
 ## If a reviewer fails
 
 If the initial list is empty, tell the user and stop.
-Retry a failed review once. Drop unavailable reviewers and those that fail
-twice for the rest of the loop. Continue while at least one reviewer succeeds.
+Never retry a failed review. Drop that reviewer for the rest of the loop.
+On the same round, start the replacement peer-review picks and keep it for
+later rounds. Reviewers the user named have no replacement. Continue while at
+least one reviewer succeeds.
 
-If none remain, try the first available fallback on this same round and keep
-it for later rounds. Use the user's fallback list or
-`{{defaults.fallback_reviewers}}` (`none` means empty). Respect explicit
-reviewer restrictions. If no eligible reviewer can run, ask the user how to
-proceed. A round with no completed review cannot be clean.
+If no reviewer can run, ask the user how to proceed. A round with no completed
+review cannot be clean.
 
 ## When to stop
 

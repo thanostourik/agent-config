@@ -19,7 +19,7 @@
     "peer-review": {
       "enabled": true,
       "defaults": {
-        "reviewers": ["claude", "gemini"],
+        "reviewers": ["codex", "claude", "gemini"],
         "providers": {
           "claude": {
             "model": "claude-opus-5-5",
@@ -47,7 +47,6 @@
     "peer-review-loop": {
       "enabled": true,
       "defaults": {
-        "fallback_reviewers": ["claude"],
         "round_budget": "3",
         "extended_round_budget": "5"
       }
