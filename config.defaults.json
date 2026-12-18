@@ -50,7 +50,7 @@
   "agents": {
     "verify-recorder": {
       "enabled": true,
-      "defaults": { "provider": "claude", "model": "sonnet", "effort": "medium" }
+      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
     }
   },
   "hooks": {

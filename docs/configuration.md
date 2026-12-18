@@ -34,71 +34,48 @@ next `./sync --apply` removes it from every tool.
 
 ### Models and effort
 
-Edit `config.json` beside [config.defaults.json](../config.defaults.json).
-Merge these keys into your existing settings. Keep any unrelated keys.
+The shipped settings in [config.defaults.json](../config.defaults.json)
+work without any entries in `config.json`. Copy only fields you want to
+change. Copying an unchanged value pins it across future updates.
 
-```json
-{
-  "default_provider": "codex",
-  "providers": {
-    "codex": { "model": "gpt-6.3-astra", "effort": "high" },
-    "claude": { "model": "claude-opus-5-5", "effort": "high" }
-  },
-  "skills": {
-    "depatch": {
-      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
-    }
-  },
-  "agents": {
-    "verify-recorder": {
-      "defaults": { "provider": "codex", "model": "gpt-6.2-sol", "effort": "medium" }
-    }
-  }
-}
-```
+| Setting | Shipped behavior |
+| --- | --- |
+| `default_provider` | `inherit` uses the current session's provider, model and effort. |
+| `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
+| `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
+| `agents.verify-recorder.defaults` | Verification planners, recorders and repairs use Claude Sonnet 5.5 at medium effort. |
 
-| What runs with this example | Provider | Model | Effort |
-| --- | --- | --- | --- |
-| Global default | Codex | GPT-6.3 Astra | high |
-| `depatch` blind review | Claude | Sonnet 5.5 | medium |
-| Verification planners, recorders and repairs | Codex | GPT-6.2 Sol | medium |
-| `peer review with claude` | Claude | Opus 5.5 | high |
+Both `defaults` entries accept `provider`, `model` and `effort`.
 
-The two `defaults` objects take the same fields. The provider controls which
-tool runs the task. The model and effort are optional.
+- To change just the model or effort, set only that field.
+- Naming a provider selects its shared settings. Add `model` or `effort`
+  alongside `provider` to override either for this task.
+- Use `"provider": "default"` to follow `default_provider`, or
+  `"provider": "inherit"` to follow the current session directly.
+- An explicit request wins for that run.
 
-- Set `"provider": "codex"` alone to use the shared Codex model and effort.
-  Naming a provider replaces both shipped settings, even for the same provider.
-- Set `"provider": "default"` to follow `default_provider`. Set it on both
-  tasks to switch both with one global change.
-- Set `"provider": "inherit"` to follow the current session. This is also the
-  shipped value of `default_provider`.
-- Set just `model` or `effort` to change that field for the existing selection.
-- An explicit request wins for that run. For example, `depatch with codex`
-  uses the Codex settings instead of the Claude model in the example.
+Peer review picks providers from its [reviewer list](#change-a-skill-default).
+To customize one named reviewer, set `model` or `effort` under
+`skills.peer-review.defaults.providers.<name>`. Named depatch requests
+use `skills.depatch.defaults.providers.<name>` when present.
 
-Without personal settings, depatch follows the global default. Verification
-ships with a Claude, Sonnet, medium override. Peer review selects multiple
-providers from its [reviewer list](#change-a-skill-default). To customize one
-named reviewer, set either field under
-`skills.peer-review.defaults.providers.<provider>`. The same structure under
-`skills.depatch.defaults.providers` customizes named depatch requests.
+### How projects pick up recorder settings
 
-### Apply the settings
+Run `./sync --apply` from this repository and start a fresh session to load
+updated instructions. Sync writes the resolved recorder settings to
+`~/.config/agent-config/agents.json` and installs the native Claude Code
+recorder when Claude is selected.
 
-1. From the repository root run `./sync` to preview, then `./sync --apply`
-   to install. Run `./sync --check` and expect `No changes needed.`
-2. Restart your agent session. Check the selection in the installed
-   `depatch/SKILL.md` under **Blind review** and the `verify-recorder` entry in
-   `~/.config/agent-config/agents.json`. Sync generates both files.
-3. For each existing project using older recorder instructions, open the project
-   root in a new session and run `/maintain-project-verification-skill` once.
-   New projects and later model changes need no upgrade.
+Project verification skills read that file when launching workers. They
+inherit the session if it is absent. Changing your provider or model only
+requires syncing your settings.
 
-Project verification reads the local selection when it launches a worker.
-Machines without a synced selection inherit the session. Sync installs the
-native Claude Code recorder only when Claude is selected. Other providers
-run through T3, a matching native subagent or the selected provider's CLI.
+Older projects have a copy of `FULL.md` that predates this lookup. Some
+pin `--model sonnet` in the Claude CLI fallback. To check a project, run
+`grep -F 'agent-config/agents.json' .agents/skills/verify-*/FULL.md` from
+its root. A matching file already reads the local settings. For older
+copies, [upgrade the verification skill](verification.md#keep-up-with-this-repository)
+once to enable the lookup.
 
 ### Change a skill default
 

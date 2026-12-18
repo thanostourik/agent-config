@@ -63,10 +63,10 @@ you want to change. Git ignores `config.json`. This example disables `bro` in ev
 { "skills": { "bro": { "enabled": false } } }
 ```
 
-Choose `default_provider`. Set each provider's model and effort under `providers`.
-Override `provider`, `model` or `effort` for the blind reviewer in
-`skills.depatch.defaults` and for verification workers in
-`agents.verify-recorder.defaults`. See the [complete example](docs/configuration.md#models-and-effort).
+[Model settings](docs/configuration.md#models-and-effort) ship in
+[config.defaults.json](config.defaults.json). Depatch inherits the current
+session. Verification workers use Claude Sonnet 5.5 at medium effort.
+Leave these keys out of `config.json` to follow the shipped settings.
 
 Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)
 for all settings and sync commands.
