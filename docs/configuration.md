@@ -43,7 +43,7 @@ lists, models, effort levels, and default Jira assignee). Copy the key you want 
   "skills": {
     "peer-review": {
       "defaults": {
-        "reviewers": ["codex", "gemini"],
+        "reviewers": ["codex", "claude", "gemini"],
         "providers": {
           "codex": { "model": "<model id>" }
         }
@@ -52,25 +52,26 @@ lists, models, effort levels, and default Jira assignee). Copy the key you want 
     "peer-review-loop": {
       "defaults": {
         "round_budget": "3",
-        "extended_round_budget": "5",
-        "fallback_reviewers": ["claude"]
+        "extended_round_budget": "5"
       }
     }
   }
 }
 ```
 
-Both skills use the same `reviewers` list. All selected reviewers run in parallel.
+Both skills use the same ordered `reviewers` list. The main agent runs the first
+two that are not its own provider, in parallel. If one cannot run or fails, the
+next in the list takes its place, with the agent's own provider last.
 The example changes only Codex's model and keeps its shipped effort. An explicit
 request takes precedence. The loop can stop after one clean round. It extends
-the budget for serious security, data loss or state management bugs and uses
-fallbacks only if no reviewer remains.
+the budget for serious security, data loss or state management bugs.
 
 When migrating overrides, move each `codex_model` or `codex_effort` value to
 `providers.codex.model` or `providers.codex.effort` as nested objects. Do the
 same for the other providers, using `cursor-grok` for `cursor_grok`. Rename
 `rounds` and `max_rounds` to `round_budget` and `extended_round_budget`.
-Remove `deep_reviewers`. To run Grok once, request `peer review grok` separately.
+Remove `deep_reviewers` and `fallback_reviewers`. To run Grok once, request
+`peer review grok` separately.
 
 ### Jira
 
