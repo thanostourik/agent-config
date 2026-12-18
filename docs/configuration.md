@@ -43,9 +43,10 @@ change. Copying an unchanged value pins it across future updates.
 | `default_provider` | `inherit` uses the current session's provider, model and effort. |
 | `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
 | `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
-| `agents.verify-recorder.defaults` | Subagents of the global create and maintain skills use Claude Sonnet 5.5 at medium effort. |
+| `skills.create-project-verification-skill.defaults` | Planners and recorders use Claude Sonnet 5.5 at medium effort. |
+| `skills.maintain-project-verification-skill.defaults` | Repository workers and repair recorders use Claude Sonnet 5.5 at medium effort. |
 
-Both `defaults` entries accept `provider`, `model` and `effort`.
+Each skill listed above accepts `provider`, `model` and `effort`.
 
 - To change just the model or effort, set only that field.
 - Naming a provider selects its shared settings. Add `model` or `effort`
@@ -61,11 +62,22 @@ use `skills.depatch.defaults.providers.<name>` when present.
 
 ### Verification workers
 
-Only `create-project-verification-skill` and `maintain-project-verification-skill`
-use `agents.verify-recorder.defaults` for their subagents. This includes
-workers they start while following a project's `FULL.md`. A choice you make
-for a run takes precedence. To use the session for both skills, set
-`"provider": "inherit"` under `agents.verify-recorder.defaults`.
+Create and maintain choose their subagents independently, including workers
+they start while following a project's `FULL.md`. The `agents` section only
+controls installation.
+
+For example, this optional `config.json` override makes maintenance inherit
+the session while creation keeps its shipped settings.
+
+```json
+{
+  "skills": {
+    "maintain-project-verification-skill": {
+      "defaults": { "provider": "inherit" }
+    }
+  }
+}
+```
 
 Running `/verify-<app>` or `/verify-<app> full` directly inherits the current
 session's provider, model and effort unless the user chooses otherwise.
@@ -182,12 +194,6 @@ Markdown for a named provider. Sync resolves each field from the
 the same when you add or remove an override. Other skill markers use
 `{{defaults.<name>}}` for `skills.<skill>.defaults.<name>`. Dots select
 nested objects.
-
-Native agent definitions use `{{defaults.model}}` and `{{defaults.effort}}`.
-The [agent provider](#models-and-effort) selects the tool and supplies both
-fields unless overridden. In the global create and maintain skills' `SKILL.md`
-files, `{{agents.verify-recorder}}` inserts the resolved choice for
-[verification workers](#verification-workers).
 
 - Each key starts with a lowercase ASCII letter and uses lowercase letters,
   digits, underscores or hyphens.

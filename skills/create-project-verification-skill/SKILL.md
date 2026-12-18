@@ -19,13 +19,17 @@ them.
 ## Subagents
 
 For this skill's planners, recorders and repairs, use
-{{agents.verify-recorder}} unless the user chooses otherwise.
+provider `{{defaults.provider}}`, model `{{defaults.model}}` and effort
+`{{defaults.effort}}`. Each `inherit` keeps that setting from the current session.
+An explicit user choice wins. If the user switches providers, use the new
+provider's defaults for any model or effort they leave unspecified.
+
 Apply this choice even when following `FULL.md` during this run. Keep it
 out of project files. If the choice is unavailable, ask before switching.
 
 In T3 Code, resolve the provider instance, model and effort option with
 `orchestrator_capabilities` and pass them in `delegate_task`'s `target`.
-Omit `target` when inheriting the session. Elsewhere use a matching native
+Omit `target` when inheriting all three settings. Elsewhere use a matching native
 subagent.
 
 ## Modes
