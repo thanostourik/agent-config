@@ -4,8 +4,10 @@
 # one. Keep each action and its wait for the result in one run-code call. Output is raw on stdout.
 # A failed call prints its "### Error" text on stderr and exits 1, so the error reaches the
 # feature's log even when the caller pipes or discards stdout. A call that runs over $VERIFY_PW_TIMEOUT seconds (default 90)
-# is stopped and fails, so a wait that never ends costs a minute, not the caller's whole limit. The Playwright version is in
-# ../pw-version.
+# is stopped and fails, so a wait that never ends costs a minute, not the caller's whole limit. A run-code call returns
+# when its function ends, also when a dialog (alert, confirm, beforeunload) opened meanwhile: a dialog that the function's
+# own `dialog` listener leaves unanswered for 30 s fails the call. A file chooser still ends the call at once, for
+# `pw.sh upload`. The Playwright version is in ../pw-version.
 # Shipped by create-project-verification-skill; never edit it in the project. bin/pw-close closes sessions.
 set -uo pipefail
 : "${VERIFY_SKILL:=$(cd "$(dirname "$0")/.." && pwd)}"
@@ -21,6 +23,7 @@ if [[ ! -f $cli ]]; then
 fi
 session=$VERIFY_RUN_ID-$VERIFY_SESSION
 limit=${VERIFY_PW_TIMEOUT:-90}
+answer_waits=0
 cli_in() {
   cd "$cache/pw-out" || return 1
   PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 timeout -k 5 "$limit" node "$cli" -s="$1" "${@:2}" 2>&1
@@ -59,7 +62,7 @@ endpoint() {
 args=("$@")
 if [[ ${1:-} == run-code ]]; then
   # A hidden navigation bypasses the CLI's separate five-second wait for outstanding requests.
-  args=(run-code "async page => { page.setDefaultTimeout(30000); try { return await ($2)(page); } finally { await page.evaluate(() => { const frame = document.createElement('iframe'); frame.hidden = true; frame.src = '/favicon.ico?verify-settle=' + Date.now(); document.body.append(frame); }).catch(() => {}); } }" "${@:3}")
+  args=(run-code "async page => { page.setDefaultTimeout(30000); page.verifyRun = (async () => { try { return await ($2)(page); } finally { await page.evaluate(() => { const frame = document.createElement('iframe'); frame.hidden = true; frame.src = '/favicon.ico?verify-settle=' + Date.now(); document.body.append(frame); }).catch(() => {}); } })(); return { ended: true, value: await page.verifyRun }; }" "${@:3}")
 fi
 start=$EPOCHREALTIME
 if [[ ${1:-} == open ]]; then
@@ -79,6 +82,29 @@ if [[ ${1:-} == open ]]; then
 else
   out=$(cli_in "$session" --raw "${args[@]}")
   status=$?
+  if [[ ${1:-} == run-code ]]; then
+    # The CLI ends a call as soon as a dialog or a file chooser opens, while the function is still running.
+    ended() { [[ $'\n'$out == *$'\n{"ended":true'* ]]; }
+    until ((status)) || ended; do
+      out=$(cli_in "$session" run-code "async page => ({ ended: true, value: await page.verifyRun })")
+      status=$?
+      modal=$(sed -n 's/^- \[\(.*\)\]: can be handled by .*/\1/p' <<< "$out")
+      if ended || [[ -z $modal ]]; then continue; fi
+      status=0
+      if [[ $modal == 'File chooser' ]]; then
+        out=''
+        break
+      fi
+      # The function's own dialog handler may not have answered yet.
+      if ((answer_waits++ < 30)); then
+        sleep 1
+        continue
+      fi
+      out=$(printf '### Error\npw.sh: run-code stopped at a %s that nothing answered for 30 s. Answer it in the same call: register page.once('"'dialog'"', dialog => dialog.accept()) before the action that opens it. It blocks this session until pw.sh dialog-accept or dialog-dismiss.' "$modal")
+      status=1
+    done
+    ((status)) || out=$(sed -n -E 's/^\{"ended":true(,"value":(.*))?\}$/\2/p' <<< "$out")
+  fi
 fi
 [[ -z ${VERIFY_FEATURE:-} ]] && touch "$cache/pw-idle/$session"
 end=$EPOCHREALTIME
