@@ -87,6 +87,7 @@ case ${1:-} in
   open|run-code|snapshot|screenshot|close) operation=$1 ;;
   *) operation=other ;;
 esac
+[[ -z ${VERIFY_TIMING:-} ]] || printf '%s %d\n' "$operation" "$elapsed" >> "$VERIFY_TIMING"
 printf '%(%T)T %dms %s\n' -1 "$elapsed" "$operation" >> "$VERIFY_DIR/pw-calls.log"
 [[ ${1:-} == open ]] && printf '%s\n' "$out" > "$VERIFY_DIR/pw-open.out"
 if ((status)) || [[ $'\n'$out == *$'\n### Error'* ]]; then

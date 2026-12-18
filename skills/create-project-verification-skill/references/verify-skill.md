@@ -168,6 +168,16 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
 - `verify lint [feature...]`: check the recipe rules the runner enforces. It then lists
   the `# expects:` lines that cite a file or a name the code does not have. A change can
   never select a feature through such a line: give it the function's name in the code.
+- `verify --profile` ranks the last measurement of each feature in this checkout by
+  active time. Each drive prints the top five and saves all measured features to a
+  separate `.cache/profiles/*.tsv`. Compare passing runs on the same inputs.
+  Queue time covers feature, copy, group and memory admission after dispatch. It excludes
+  time waiting for a local job or earlier work in a serial group. Active time includes
+  setup and cleanup. Browser time sums `pw.sh` calls within it, which can overlap.
+  Never add these columns to estimate drive time. Use the summary for elapsed time.
+  In `phases_ms`, the first number is setup, then one per executed step in order,
+  then cleanup if reached. A timeout can cut a phase short. Profiles contain counts,
+  timings, feature names, phase numbers and results. Keep secrets out of feature names.
 - `verify room`: wait until the machine has room for one more browser session or process.
 - `--jobs N` (default: the skill's `jobs` file, else the machine's cores) and
   `--deadline SECONDS` per feature (default 180) go anywhere.

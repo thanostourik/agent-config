@@ -9,6 +9,7 @@
 #                           --failed drives only the features the last all did not pass, plus those whose recipe changed since
 # verify <feature>...       drive those features; before a feature with '# needs: <part>' it runs bin/start-<part>.sh, outside the feature's deadline
 # verify list
+# verify --profile          rank the latest measured features by active time
 # verify lint [feature...]  check the recipe rules; then list the expects lines that cite code the checkouts do not have
 # verify uncovered [area]   entry points, actions (bin/actions.sh) and area expectation lines no recipe covers; ends with every reason an expects line is marked not driven
 # verify room               wait until the machine has room for one more browser session or process
@@ -741,6 +742,7 @@ run_feature() {
   limit=$(header "$feature" deadline)
   limit=${limit:-$deadline}
   mkdir -p "$cache/drive"
+  local queued=$EPOCHREALTIME
   take_lock "$feature" || { mkdir -p "$dir"; echo "another verify kept $feature busy too long" > "$dir/error"; echo 1 > "$dir/status"; echo 0 > "$dir/seconds"; echo 1 > "$dir/deadline"; return; }
   start=$SECONDS
   hold_copy "$(grep -q '^# alone' "$skill/features/$feature.sh" && echo alone)"
@@ -752,12 +754,15 @@ run_feature() {
     echo "verify: could not reserve room for $feature" >&2
     return 1
   }
+  local admitted=$EPOCHREALTIME
   local waited=$((SECONDS - start))
   start=$SECONDS
   rm -rf "$dir" "$cache/evidence/$feature"
   mkdir -p "$dir" "$cache/evidence/$feature"
   echo "$limit" > "$dir/deadline"
   echo "$waited" > "$dir/waited"
+  local timing=$run/time-$feature
+  printf 'start %s %s\n' "${queued/,/.}" "${admitted/,/.}" > "$timing"
   part=$(header "$feature" needs)
   if [[ -n "$part" ]]; then
     # The start script runs without fd 8, so a server it starts cannot keep the lock.
@@ -766,7 +771,7 @@ run_feature() {
     start=$SECONDS
   fi
   if ((status == 0)); then
-    VERIFY_RUNNER=$$ VERIFY_FEATURE=$feature VERIFY_SESSION=$feature VERIFY_DIR=$dir EVIDENCE=$cache/evidence/$feature \
+    VERIFY_TIMING=$timing VERIFY_RUNNER=$$ VERIFY_FEATURE=$feature VERIFY_SESSION=$feature VERIFY_DIR=$dir EVIDENCE=$cache/evidence/$feature \
       timeout -k 30 "$limit" bash "$skill/bin/lib.sh" "$skill/features/$feature.sh" > "$dir/log" 2>&1 < /dev/null 4>&- 6>&- 7>&-
     status=$?
   fi
@@ -774,8 +779,19 @@ run_feature() {
   [[ -z "$ticket" ]] || rm -f "$room_pool/$ticket"
   echo $((SECONDS - start)) > "$dir/seconds"
   echo "$status" > "$dir/status"
+  local finished=$EPOCHREALTIME verdict=pass
   line_of "$feature" "$lane" > "$run/line-$feature"
-  echo $? > "$run/rc-$feature"
+  local rc=$?
+  echo "$rc" > "$run/rc-$feature"
+  if ((rc)); then
+    case $(< "$run/line-$feature") in
+      "$feature: known failure "*) verdict=known ;;
+      "$feature: timeout "*) verdict=timeout ;;
+      *) verdict=fail ;;
+    esac
+  fi
+  printf 'end %s %s\n' "${finished/,/.}" "$verdict" >> "$timing"
+  cp "$timing" "$dir/timing"
   (
     command -v flock > /dev/null && flock 9
     echo $(($(cat "$run/printed" 2> /dev/null || echo 0) + 1)) > "$run/printed"
@@ -833,6 +849,60 @@ line_of() {
     echo "$feature: $verdict at \"$step\"$intent: ${command:-?} -> ${said:-no output} (${seconds}s$where, $dir/log)$server$tail"
   fi
   return 1
+}
+
+profile() {
+  python3 - "$cache" "${1:-}" <<'PY'
+from pathlib import Path
+import sys
+import tempfile
+
+cache = Path(sys.argv[1])
+run = sys.argv[2]
+rows = []
+files = Path(run).glob("time-*") if run else (cache / "drive").glob("*/timing")
+for path in files:
+    feature = path.name[5:] if run else path.parent.name
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        continue
+    if not lines or not lines[-1].startswith("end "):
+        continue
+    _, queued, admitted = lines[0].split()
+    _, finished, status = lines[-1].split()
+    marks = [("setup", float(admitted))]
+    calls = opens = browser = 0
+    for line in lines[1:-1]:
+        event, value = line.split()
+        if event in ("step", "cleanup"):
+            marks.append((f"step-{len(marks)}" if event == "step" else event, float(value)))
+        else:
+            calls += 1
+            opens += event == "open"
+            browser += int(value)
+    marks.append(("end", float(finished)))
+    durations = [(round(1000 * (end - start)), name) for (name, start), (_, end) in zip(marks, marks[1:])]
+    slow, phase = max(durations)
+    active = round(1000 * (float(finished) - float(admitted)))
+    wait = round(1000 * (float(admitted) - float(queued)))
+    rows.append((active, feature, wait, browser, calls, opens, phase, slow, status, ",".join(str(ms) for ms, _ in durations)))
+
+rows.sort(reverse=True)
+header = "active_ms feature queue_ms browser_ms calls opens slowest slowest_ms result phases_ms".split()
+if run:
+    folder = cache / "profiles"
+    folder.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=folder, suffix=".tsv", delete=False) as report:
+        print(*header, sep="\t", file=report)
+        for row in rows:
+            print(*row, sep="\t", file=report)
+    print("Profile:", report.name)
+if not rows:
+    print("No completed timings yet.")
+for active, name, wait, browser, calls, opens, phase, slow, status, _ in rows[:5] if run else rows:
+    print(f"  {name}  active {active}ms  queue {wait}ms  browser {browser}ms ({calls} calls, {opens} opens)  {phase} {slow}ms  {status}")
+PY
 }
 
 drive() {
@@ -975,6 +1045,7 @@ drive() {
     skipped=$((skipped + $(grep -c -E '^# expects:.* -> not driven' "$skill/features/$feature.sh")))
   done
   echo "Expectations: $((driven - skipped)) checked by a step, $skipped not driven"
+  profile "$run" || echo "verify: could not summarize timings" >&2
   echo "Evidence: $cache/evidence/<feature>/"
   [[ -e "$run/stop" ]] || rm -rf "$run"
   return $result
@@ -1088,6 +1159,8 @@ case $command in
     down_env "$@" || exit ;;
   room)
     take_room ;;
+  --profile)
+    profile || exit ;;
   list)
     for feature in $(all_features); do printf '%s: %s\n' "$feature" "$(summary_of "$feature")"; done ;;
   lint)
