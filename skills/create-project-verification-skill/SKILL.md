@@ -553,8 +553,8 @@ Then run `bin/verify down` once and run step 5's final `verify all` (with no `--
 which starts a fresh production environment from scratch and proves every feature passes on
 a clean boot under full load.
 
-The runner starts up to as many features at once as the machine has cores, each only when
-the machine-wide queue has room. Write a `jobs` file only when the project needs a lower
+Each drive defaults to one job per core. The shared Linux queue also checks memory and
+CPU pressure before starting features. Write a `jobs` file only when the project needs a lower
 limit, such as a service with few connections. When `# alone` features remain and two
 copies do not clash on ports, write into the skill's `lanes` file the most extra copies a
 drive may start: about their total time divided by the longest parallel feature.

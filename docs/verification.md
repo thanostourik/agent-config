@@ -63,11 +63,17 @@ under similar load. Timing reports omit command arguments and step text. Perform
 hints from `verify lint` are advisory.
 
 On Linux, upgraded runners sharing a runtime directory coordinate through file locks,
-even across PID namespaces. Upgrade every project that shares the queue. Older runners
-using process IDs cannot see these reservations. The queue favors smaller runs and
-reserves 20% of host and cgroup memory by default, while allowing one feature to run.
-Each drive uses its own `--jobs` limit, the project's `jobs` file or the machine's core
-count, in that order.
+even across PID namespaces. Each drive keeps its own limit from `--jobs`, the project's
+`jobs` file or the machine's core count, in that order. The shared queue gives drives
+of up to five features priority over larger drives. It reserves 20% of host and cgroup
+memory by default and always lets one feature start.
+
+When Linux reports CPU pressure, the queue also adjusts how many features can start
+across all drives. On 32 logical CPUs the limit starts at 24 and can fall to 12.
+Running features continue. Without pressure data the memory checks still apply.
+See the [generated skill](../skills/create-project-verification-skill/references/verify-skill.md)
+for the thresholds and wait breakdown. Upgrade projects sharing the queue together.
+Older runners can bypass the CPU limit and PID-based runners miss the reservations.
 
 In any repository, you can add "with verify" (or "with verification") to a request. The
 `with-verification` skill then finds the project's `verify-<app>` skill—or its companion

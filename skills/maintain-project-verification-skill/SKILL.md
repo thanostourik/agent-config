@@ -268,6 +268,14 @@ failures with the previous helper. When a separate rollout includes a full suite
 check the same recipes under load. Investigate every failure even if a later
 drive passes.
 
+## Upgrading the shared queue
+
+When an upgrade adds CPU pressure checks, keep the project's `jobs` and memory
+settings. Remove stale advice in `PROJECT.md` about machine-wide job caps or
+smaller suites always going first. During live proof, compare the queue waits
+and active time separately. Tell the user if other projects sharing the runtime
+directory still need upgrades. Older runners can bypass the shared limit.
+
 ## Optimize expensive recipes
 
 During step 3 of each live upgrade, including each skill in a batch, do this before

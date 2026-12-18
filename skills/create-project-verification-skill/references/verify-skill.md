@@ -171,7 +171,7 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
 - `verify --profile` ranks the last measurement of each feature in this checkout by
   active time. Each drive prints the top five and saves all measured features to a
   separate `.cache/profiles/*.tsv`. Compare passing runs on the same inputs.
-  Queue time covers feature, copy, group and memory admission after dispatch. It excludes
+  Queue time covers locks and shared queue waits after dispatch. It excludes
   time waiting for a local job or earlier work in a serial group. Active time includes
   setup and cleanup. Browser time sums `pw.sh` calls within it, which can overlap.
   Never add these columns to estimate drive time. Use the summary for elapsed time.
@@ -188,10 +188,18 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   the machine, each cgroup above `verify` that sets `memory.max`, and each one above the
   Docker containers the run starts. Each limit keeps that share of itself free, and the
   tightest one decides. Inactive file cache counts as free inside a cgroup. With no cgroup
-  limit, only the machine counts. A feature of a drive with fewer features starts first, so a
-  drive of one feature does not wait behind `verify all`. A summary line with
-  `waiting for room` says how long features waited. The time a pass shows does not include
-  that wait.
+  limit, only the machine counts.
+- The shared CPU limit starts at three quarters of logical CPUs and can fall to three
+  eighths, both rounded down with a minimum of one. On a 32-CPU host that is 24 to 12.
+  While busy, the queue checks Linux CPU pressure (`some avg10`) at most every five
+  seconds when deciding whether to start work. At 30% or higher the limit drops by one.
+  Below 10% it rises by one if at most one slot is free. An empty queue resets the limit.
+  Running features continue. Without pressure data only the memory checks limit capacity.
+- Waiting drives of up to five features go ahead of larger drives. Within a drive,
+  older requests go first, with a 30-second head start for `# alone` and `# shares`
+  work. Requests blocked on memory yield their place while they wait. The summary
+  breaks down waits across features by CPU, memory, priority, locks and order within
+  a drive. Parallel waits overlap and do not count against feature deadlines.
 - Lanes run on the production build. `# alone` features take them from one queue, longest
   first. `verify up --lanes N` keeps exactly N. A drive also starts lanes itself, up to the
   number in the skill's `lanes` file, when both hold:
