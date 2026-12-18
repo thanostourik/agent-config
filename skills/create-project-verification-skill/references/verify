@@ -372,6 +372,7 @@ performance_hints() {
 }
 
 lint() {
+  [[ ${command:-} != lint ]] || performance_hints "$@"
   local feature file path part problems=0 other names
   mapfile -t names < <(all_features)
   for feature in "$@"; do
@@ -1190,7 +1191,6 @@ case $command in
     for feature in $(all_features); do printf '%s: %s\n' "$feature" "$(summary_of "$feature")"; done ;;
   lint)
     (($#)) || set -- $(all_features)
-    performance_hints "$@"
     result=0
     lint "$@" || result=1
     if [[ -d "$cache/expect" ]]; then
