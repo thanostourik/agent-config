@@ -123,8 +123,8 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 - In a repo that allows restricted actions, mark the PR ready for review once everything I asked
   for is done and verified per the Verification section above. Otherwise leave it a draft unless I
   ask.
-- Unrelated or pre-existing failures (tests, recipes, bugs on main) do not keep a PR in draft:
-  report them separately, and mark the PR ready as long as this PR's own changes are verified.
+- Report any remaining unrelated or pre-existing failures separately. They don't keep a PR
+  in draft if its own changes are verified.
 - If a PR stays a draft in a repo that allows restricted actions, say so and name the blocker.
 
 ### Merging and rebasing

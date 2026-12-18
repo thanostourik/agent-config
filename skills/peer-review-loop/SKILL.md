@@ -29,7 +29,7 @@ diff size with `git diff --shortstat <base>...HEAD`.
 3. Wait for all reviewers before editing. Check each finding against the code
    and requirements. Decide severity and whether the benefit justifies the
    change. Decline false positives and disproportionate changes with a reason.
-   Record unrelated or pre-existing issues as out of scope.
+   Record issues unrelated to the requested work as out of scope.
 4. Fix accepted issues. Exercise each behavior change with a focused check,
    then commit. Record the finding, reviewers, severity, decision, reason
    and commit in the ledger. Combine duplicates. Recheck recurring bugs and

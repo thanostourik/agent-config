@@ -52,7 +52,7 @@ Action needed when they don't apply.
 - <What a user or caller can now see or do.>
 
 ## Verification
-- <Check and result.>
+<Summarize the outcome in one short sentence.>
 
 ## Dependencies
 - <Link the prerequisite, say when it's needed and why.>
@@ -73,11 +73,9 @@ Collapse extra evidence in `<details>` if it interrupts the description.
 Use safe sample data and attachments or links reviewers can open. Never
 link to local proof files.
 
-**Verification** gives one line per meaningful check. Group related checks,
-quote a short response or before-and-after result when useful, and leave
-out full logs. Report only what ran, flag important gaps and update results
-in place. Include reproduction steps only when they show something the
-automated checks miss.
+**Verification** gets exactly one short line for the entire section.
+State the main result and any important gap. Don't list individual checks
+or reproduction steps. When results change, replace the line in place.
 
 **Dependencies** lists only outstanding prerequisites. Check what would
 break and specify whether the dependency blocks merging, deployment or
