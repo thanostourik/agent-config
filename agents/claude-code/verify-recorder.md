@@ -2,8 +2,8 @@
 name: verify-recorder
 description: Plans, records or repairs the end-to-end recipes of a project's verify skill. Use it for the planners and recorders the skill's FULL.md asks for.
 tools: Bash, Read, Write, Edit
-model: {{providers.claude.model}}
-effort: {{providers.claude.effort}}
+model: {{defaults.model}}
+effort: {{defaults.effort}}
 maxTurns: 55
 omitClaudeMd: true
 ---

@@ -64,7 +64,9 @@ you want to change. Git ignores `config.json`. This example disables `bro` in ev
 ```
 
 Set [models and effort](docs/configuration.md#models-and-effort) under `providers`.
-Each skill or agent can override either field under `defaults.providers`.
+Skills can override either field under `defaults.providers`. Choose the
+[verification recorder](docs/configuration.md#choose-the-verification-recorder)
+with `agents.verify-recorder.defaults.provider`.
 
 Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)
 for all settings and sync commands.

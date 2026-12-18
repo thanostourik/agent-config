@@ -6,7 +6,7 @@ from .jira import foblet_urls
 
 DEFAULT_KEY = r"[a-z][a-z0-9_-]*"
 DEFAULT_PATH = rf"{DEFAULT_KEY}(?:\.{DEFAULT_KEY})*"
-SETTING = re.compile(r"\{\{((?:defaults|providers|agents)\." + DEFAULT_PATH + r")\}\}")
+SETTING = re.compile(r"\{\{((?:defaults|providers)\." + DEFAULT_PATH + r")\}\}")
 
 
 ALLOW_RESTRICTED = "{{allow.restricted}}"
@@ -66,17 +66,14 @@ def render_defaults(sources, config, section, name):
               for provider, settings in config.get("providers", {}).items()
               for field, value in settings.items()}
     values = shared | local
-    for agent, settings in (config.get("agents") or {}).items():
-        overrides = settings.get("defaults", {})
-        for key, value in shared.items():
-            values[f"agents.{agent}.{key}"] = overrides.get(key, value)
-
     declared = set()
     for file, contents in sources.items():
         declared.update(SETTING.findall(contents))
-        if re.search(r"\{\{\s*(?:defaults|providers|agents)\b", SETTING.sub("", contents)):
+        if re.search(r"\{\{\s*(?:defaults|providers)\b", SETTING.sub("", contents)):
             raise ValueError(f"{file}: malformed settings marker")
     unknown = local.keys() - declared
+    if section == "agents":
+        unknown.discard("defaults.provider")
     if unknown:
         raise ValueError(f"configuration {section}.{name} has unsupported "
                          f"options: {', '.join(sorted(unknown))}")

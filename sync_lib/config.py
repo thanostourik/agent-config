@@ -12,11 +12,21 @@ ALLOW_ENTRY = re.compile(r"^[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$")
 
 def merge_config(defaults, overrides):
     merged = defaults.copy()
+    if ("provider" in defaults and "provider" in overrides
+            and defaults["provider"] != overrides["provider"]):
+        merged.pop("model", None)
+        merged.pop("effort", None)
     for key, value in overrides.items():
         if isinstance(merged.get(key), dict) and isinstance(value, dict):
             value = merge_config(merged[key], value)
         merged[key] = value
     return merged
+
+
+def validate_model(settings, path):
+    for key, value in settings.items():
+        if not isinstance(value, str) or not PROVIDER_VALUE.fullmatch(value):
+            raise ValueError(f"invalid {path}.{key}: expected a single identifier")
 
 
 def validate_providers(providers, path, shared=None):
@@ -30,9 +40,18 @@ def validate_providers(providers, path, shared=None):
                 or (shared is None and settings.keys() != fields)):
             raise ValueError(f"{path}.{name} must specify model and effort "
                              "(overrides may specify just one)")
-        for key, value in settings.items():
-            if not isinstance(value, str) or not PROVIDER_VALUE.fullmatch(value):
-                raise ValueError(f"invalid {path}.{name}.{key}: expected a single identifier")
+        validate_model(settings, f"{path}.{name}")
+
+
+def agent_defaults(defaults, providers, path):
+    provider = defaults.get("provider")
+    if not isinstance(provider, str) or provider not in providers:
+        raise ValueError(f"{path}.provider must name a configured provider "
+                         f"({', '.join(providers)})")
+    if defaults.keys() - {"provider", "model", "effort"}:
+        raise ValueError(f"{path} accepts only provider, model and effort")
+    validate_model(defaults, path)
+    return providers[provider] | defaults
 
 
 def load_config():
@@ -64,6 +83,9 @@ def load_config():
                 path = f"configuration {section}.{name}.defaults"
                 if not isinstance(defaults, dict):
                     raise ValueError(f"{path} must be an object")
+                if section == "agents":
+                    entry["defaults"] = agent_defaults(defaults, providers, path)
+                    continue
                 if "providers" in defaults:
                     validate_providers(defaults["providers"], f"{path}.providers", providers)
                 entry["defaults"] = flatten_defaults(defaults, path)

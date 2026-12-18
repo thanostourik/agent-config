@@ -20,7 +20,8 @@ config.defaults.json supplies the shipped settings; config.json (gitignored)
 overrides individual settings. Missing enabled switches stay on.
 Disabled items are removed like any other item that left the repository.
 providers sets shared models and effort. Override either field under
-skills.<name>.defaults.providers or agents.<name>.defaults.providers.
+skills.<name>.defaults.providers. Set provider and optional model and effort
+under agents.<name>.defaults to choose the agent's launch settings.
 allow.restricted lists the GitHub owners and owner/repo names where restricted
 actions are allowed; it replaces {{allow.restricted}} in skills and instructions.
 Jira MCP URLs live only in config.json; sync owns only its server entries in

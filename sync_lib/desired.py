@@ -17,6 +17,11 @@ def desired_files(config, home, hooks_by_tool):
     executable = set()
     skill_names = set()
     agent_names = set()
+    selections = {name: entry["defaults"] for name, entry in (config.get("agents") or {}).items()
+                  if entry.get("defaults")}
+    if selections:
+        target = home / ".config/agent-config/agents.json"
+        files[target] = (json.dumps(selections, indent=2) + "\n").encode()
     common = (ROOT / "instructions/common.md").read_text().strip()
 
     for tool, destinations in TOOLS.items():
@@ -37,6 +42,9 @@ def desired_files(config, home, hooks_by_tool):
                 if not contents.strip():
                     continue
                 agent_names.add(agent.stem)
+                selection = selections.get(agent.stem)
+                if selection and selection["provider"] != tool.removesuffix("-code"):
+                    continue
                 rendered = render_defaults({agent: contents}, config, "agents", agent.stem)
                 if is_enabled(config, "agents", agent.stem):
                     files[home / destinations["agents"] / agent.name] = rendered[agent].encode()

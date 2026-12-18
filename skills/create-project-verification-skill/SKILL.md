@@ -419,7 +419,8 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 1. Copy the shipped files as the tree above shows, and write the Claude stub and
    `.gitignore`.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
-   `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
+   recorder as described in [Launch a planner or recorder](references/full.md#launch-a-planner-or-recorder)
+   while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
    `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
    listing scripts work, do steps 4.1 to 4.3 (`bin/areas`, `bin/brief --harvest`,
    `bin/brief --plan`, and launch all planners) right away: planners read only source, so

@@ -27,8 +27,10 @@ Change tool paths in `TOOLS` and `SKILL_DESTINATIONS` in
 
 - Sync joins the shared instructions and each tool's instructions in that
   order. It skips an empty result and adds the rules header for Cursor.
-- Sync fills in [settings markers](configuration.md#markdown-markers) in nonempty
-  agent definitions. Use each tool's native format, such as TOML for Codex.
+- Sync writes [agent selections](configuration.md#choose-the-verification-recorder)
+  to `~/.config/agent-config/agents.json` and fills in
+  [settings markers](configuration.md#markdown-markers) in matching native
+  agent definitions. Agents without a provider install for every tool with a definition.
 - Each [skill](configuration.md#adding-a-skill) includes its whole folder.
   Sync renders markers in Markdown and preserves executable bits on scripts.
   It also installs every file directly under `bin/` as an executable in
@@ -46,7 +48,7 @@ keeps other settings in the same file.
 
 | What sync manages | What it can replace or remove |
 |---|---|
-| Whole files | Instructions, skill files, agents, scripts, hook files and plugins except Claude Code's settings file, `~/.config/agent-config/jira-urls` and `~/.config/autostart/jira-vault-unlock.desktop` |
+| Whole files | Instructions, skill files, agents, `~/.config/agent-config/agents.json`, scripts, hook files and plugins except Claude Code's settings file, `~/.config/agent-config/jira-urls` and `~/.config/autostart/jira-vault-unlock.desktop` |
 | Entries in shared files | Only the `hooks` key in Claude Code's `settings.json` and the Jira server entries in each tool's MCP configuration |
 | System modules | Only [foblet modules marked by sync](jira.md#module-updates). These use a marker in the module file instead of the home directory's state file. |
 

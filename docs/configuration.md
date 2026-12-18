@@ -36,8 +36,8 @@ next `./sync --apply` removes it from every tool.
 
 `providers` in [config.defaults.json](../config.defaults.json) sets the shared
 model and effort for each provider. Set either field in `config.json` to change it
-everywhere that uses the shared value. To change one skill or agent, set that
-field under its `defaults.providers`. Explicit requests always win.
+everywhere that uses the shared value. To override one skill, set that field
+under its `defaults.providers`. Explicit requests always win.
 
 For example, use the same Claude model for peer review and depatch, but a
 different effort for depatch alone.
@@ -61,10 +61,36 @@ different effort for depatch alone.
   uses `example-model` at medium effort and `peer review with claude` uses it at high effort.
 - Existing `skills.peer-review.defaults.providers` overrides still apply to peer
   review alone. Move them to the top-level `providers` to share them.
-- `agents.verify-recorder.defaults.providers.claude` sets both fields for the
-  Claude recorder and its CLI fallback. Sync updates the agent and the verification
-  generator. Existing projects pick up the new fallback when their verification
-  skill is upgraded.
+
+### Choose the verification recorder
+
+Set `agents.verify-recorder.defaults.provider` in `config.json` and run
+`./sync --apply`. For example, to run verification planners, recorders and
+repairs with Codex, use this override.
+
+```json
+{
+  "agents": {
+    "verify-recorder": { "defaults": { "provider": "codex" } }
+  }
+}
+```
+
+Switching providers drops both the previous model and effort. The example
+uses the shared Codex model and effort. To override either, add `model` or
+`effort` beside `provider`. Keeping the shipped provider and changing only one
+field preserves the other recorder setting.
+
+Sync writes the resolved selection to `~/.config/agent-config/agents.json`.
+Change the source configuration, as sync replaces this generated file.
+Only a matching native agent is installed. For example, switching to Codex
+removes the Claude Code recorder. T3 launches the selected provider directly.
+Outside T3 the skill uses a matching subagent or the selected provider's CLI.
+
+Upgrade existing project verification skills once to pick up the
+[launch instructions](verification.md#keep-up-with-this-repository). Later
+provider changes need only a sync. On machines without a selection, the
+project inherits the current session.
 
 ### Change a skill default
 
@@ -168,22 +194,23 @@ The tool keys are `claude-code`, `codex`, `grok`, `opencode`, `cursor` and
 ### Markdown markers
 
 Use `{{providers.claude.model}}` and `{{providers.claude.effort}}` in skill
-Markdown or agent definitions. Substitute any configured provider name.
-Sync resolves each field from the [local override or shared settings](#models-and-effort).
-The marker stays the same when you add or remove an override. To reuse an
-agent's selection in its launch instructions, use a marker such as
-`{{agents.verify-recorder.providers.claude.model}}`.
+Markdown for a named provider. Sync resolves each field from the
+[local override or shared settings](#models-and-effort). The marker stays
+the same when you add or remove an override. Other skill markers use
+`{{defaults.<name>}}` for `skills.<skill>.defaults.<name>`. Dots select
+nested objects.
 
-For other settings, `{{defaults.<name>}}` reads `skills.<skill>.defaults.<name>`
-or `agents.<agent>.defaults.<name>`. Dots select nested objects.
+Native agent definitions use `{{defaults.model}}` and `{{defaults.effort}}`.
+The [agent provider](#choose-the-verification-recorder) selects the tool
+and supplies both fields unless overridden.
 
 - Each key starts with a lowercase ASCII letter and uses lowercase letters,
   digits, underscores or hyphens.
 - Use a nonempty single-line string without surrounding whitespace, `{{`
   or `}}`, or a list of such strings. Sync joins lists with a comma and a
   space. An empty list renders as `none`.
-- Every marker needs a value and every local default needs a matching marker.
-  Sync checks both directions even for disabled skills and agents.
+- Every marker needs a value. Sync rejects unused skill defaults even for
+  disabled skills.
 
 Two other markers use the same list formatting. `{{allow.restricted}}` works
 in instructions and skill Markdown. It inserts the
