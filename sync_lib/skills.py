@@ -58,8 +58,8 @@ def render_allow(contents, config, source):
     return render_marker(contents, ALLOW_RESTRICTED, restricted, source)
 
 
-def render_defaults(sources, config, section, name):
-    entry = (config.get(section) or {}).get(name, {})
+def render_defaults(sources, config, name):
+    entry = (config.get("skills") or {}).get(name, {})
     local = {key if key.startswith("providers.") else f"defaults.{key}": value
              for key, value in entry.get("defaults", {}).items()}
     shared = {f"providers.{provider}.{field}": value
@@ -72,14 +72,12 @@ def render_defaults(sources, config, section, name):
         if re.search(r"\{\{\s*(?:defaults|providers)\b", SETTING.sub("", contents)):
             raise ValueError(f"{file}: malformed settings marker")
     unknown = local.keys() - declared
-    if section == "agents":
-        unknown.discard("defaults.provider")
     if unknown:
-        raise ValueError(f"configuration {section}.{name} has unsupported "
+        raise ValueError(f"configuration skills.{name} has unsupported "
                          f"options: {', '.join(sorted(unknown))}")
     missing = declared - values.keys()
     if missing:
-        raise ValueError(f"configuration {section}.{name} is missing "
+        raise ValueError(f"configuration skills.{name} is missing "
                          f"values: {', '.join(sorted(missing))}")
     return {file: SETTING.sub(lambda match: render_skill_default(values[match[1]]), contents)
             for file, contents in sources.items()}
@@ -88,13 +86,7 @@ def render_defaults(sources, config, section, name):
 def render_skill_markdown(skill, config):
     markdown = {file: file.read_bytes().decode("utf-8") for file in sorted(skill.rglob("*"))
                 if file.is_file() and file.suffix.lower() == ".md"}
-    entry = skill / "SKILL.md"
-    recorder = (config.get("agents") or {}).get("verify-recorder", {})
-    settings = recorder.get("defaults", {}) if recorder.get("enabled", True) else {}
-    choice = ", ".join(f"{key} `{value}`" for key, value in settings.items() if value != "inherit")
-    markdown[entry] = render_marker(markdown[entry], "{{agents.verify-recorder}}",
-                                    choice or "the current session's settings", entry)
-    rendered = render_defaults(markdown, config, "skills", skill.name)
+    rendered = render_defaults(markdown, config, skill.name)
     urls = foblet_urls(config)
     return {file: render_marker(render_allow(contents, config, file),
                                 JIRA_FOBLET, urls, file).encode("utf-8")

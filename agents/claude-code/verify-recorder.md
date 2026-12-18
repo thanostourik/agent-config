@@ -2,8 +2,6 @@
 name: verify-recorder
 description: Plans, records or repairs recipes only for create-project-verification-skill and maintain-project-verification-skill. Do not select automatically for a project's own verify skill.
 tools: Bash, Read, Write, Edit
-model: {{defaults.model}}
-effort: {{defaults.effort}}
 maxTurns: 55
 omitClaudeMd: true
 ---
