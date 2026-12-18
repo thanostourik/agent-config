@@ -14,10 +14,9 @@
 # verify uncovered [area]   entry points, actions (bin/actions.sh) and area expectation lines no recipe covers; ends with every reason an expects line is marked not driven
 # verify room               wait until the machine has room for one more browser session or process
 # Options: --jobs N (default: the skill's jobs file, else the machine's cores), --deadline SECONDS per feature (default 180).
-# Every verify on the machine shares one queue: a feature starts only while VERIFY_RESERVE percent of memory
-# (default 20, or ~/.config/verify/reserve) stays free, with at least one feature running. That holds for the machine
-# and for every cgroup memory limit above the runner or the stack's Docker containers. A feature of a drive
-# with fewer features starts first.
+# Linux runs sharing a runtime directory limit new starts using CPU pressure. Waiting drives of up to five features
+# have priority over larger drives. The queue keeps VERIFY_RESERVE percent of memory free on the host and under
+# runner and container cgroup limits (default 20, or ~/.config/verify/reserve), always allowing one feature to run.
 set -uo pipefail
 
 skill=$(cd "$(dirname "$0")/.." && pwd)
@@ -618,42 +617,100 @@ def participants():
             continue
 
 
-def admit():
+def cpu_limit(now, running):
+    state = pool / "cpu"
+    cores = os.cpu_count() or 1
+    lower = max(1, cores * 3 // 8)
+    upper = max(1, cores * 3 // 4)
+    limit = upper
+    if running:
+        try:
+            stamp, saved = state.read_text().split()
+            age = now - float(stamp)
+            limit = min(upper, max(lower, int(saved)))
+            if 0 <= age < 5:
+                return limit
+        except (OSError, ValueError):
+            pass
+    try:
+        some = Path("/proc/pressure/cpu").read_text().splitlines()[0].split()
+        if some[0] != "some" or not some[1].startswith("avg10="):
+            return None
+        pressure = float(some[1].split("=")[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    if not 0 <= pressure <= 100:
+        return None
+    if running and pressure >= 30:
+        limit = max(lower, limit - 1)
+    elif running and pressure < 10 and running >= limit - 1:
+        limit = min(upper, limit + 1)
+    try:
+        state.write_text(f"{now} {limit}")
+    except OSError:
+        return None
+    return limit
+
+
+def blocked_by():
     active = []
-    for state, value, *group in participants():
-        if state == "wait" and int(value) < int(size):
-            return False
+    earlier = False
+    for state, value, *fields in participants():
         if state == "run":
-            active.append((float(value), group[0] if group else ""))
+            active.append((float(value), fields[0] if fields else ""))
+        elif state == "wait":
+            if int(value) <= 5 and int(value) < size:
+                return "priority"
+            if len(fields) >= 2 and fields[1] == drive and int(fields[0]) < order:
+                earlier = True
     now = time.monotonic()
     for probe in pool.glob("probe-*"):
         if time.time() - probe.stat().st_mtime < 20:
             active.append((now, probe.read_text().strip()))
         else:
             probe.unlink()
+    limit = cpu_limit(now, len(active))
+    if limit is not None and len(active) >= limit:
+        return "cpu"
+    if earlier:
+        return "order"
     if not active:
-        return True
+        return None
     for name, free, limit, local in memory():
         recent = sum(now - start < 20 and (name == "host" or group == name or group.startswith(name + "/"))
                      for start, group in active)
         if free - (recent + 1) * int(browser) * local < limit * int(percent) // 100:
-            return False
-    return True
+            return "memory"
+    return None
 
 
+request = (pool / ticket).read_text()
+_, _, order, drive = request.split()
+order, size = int(order), int(size)
+waits = dict(cpu=0, memory=0, priority=0, lock=0, order=0)
+deferred = False
 parent = os.getppid()
 with (pool / ".lock").open("a") as lock:
     while os.getppid() == parent and parent != 1:
+        start = time.monotonic()
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if admit():
-            if size == "0":
+        waits["lock"] += time.monotonic() - start
+        reason = blocked_by()
+        if not reason:
+            if size == 0:
                 (pool / ("probe-" + ticket)).write_text(own)
                 (pool / ticket).unlink()
             else:
                 (pool / ticket).write_text(f"run {time.monotonic()} {own}")
+                print(*waits.values())
             sys.exit()
+        if deferred != (reason == "memory"):
+            deferred = reason == "memory"
+            (pool / ticket).write_text(request.replace("wait ", "memory ") if deferred else request)
         fcntl.flock(lock, fcntl.LOCK_UN)
+        start = time.monotonic()
         time.sleep(0.5)
+        waits[reason] += time.monotonic() - start
 sys.exit(1)
 PY
 }
@@ -737,7 +794,9 @@ take_room() {
     flock 9 || return 1
     exec 4> "$room_pool/$ticket" || return 1
     flock 4 || return 1
-    echo "wait $size" >&4
+    local order=$EPOCHSECONDS
+    [[ -z ${2:-} ]] || order=$((order - 30))
+    echo "wait $size $order ${drive_id:-$id}" >&4
   } 9> "$room_pool/.lock"
   rooms "$ticket" "$size"
 }
@@ -770,11 +829,13 @@ run_feature() {
   mkdir -p "$cache/drive"
   local queued=$EPOCHREALTIME
   take_lock "$feature" || { mkdir -p "$dir"; echo "another verify kept $feature busy too long" > "$dir/error"; echo 1 > "$dir/status"; echo 0 > "$dir/seconds"; echo 1 > "$dir/deadline"; return; }
-  start=$SECONDS
-  hold_copy "$(grep -q '^# alone' "$skill/features/$feature.sh" && echo alone)"
-  hold_share "$(group_of "$feature")"
-  local ticket=""
-  take_room "$total" || {
+  local alone="" group
+  grep -q '^# alone' "$skill/features/$feature.sh" && alone=alone
+  group=$(group_of "$feature")
+  hold_copy "$alone"
+  hold_share "$group"
+  local ticket="" lock_end=$EPOCHREALTIME
+  take_room "$total" "$alone$group" > "$run/waits-$feature" || {
     exec 4>&- 6>&- 7>&-
     rm -rf "$cache/drive/.lock-$feature"
     echo "verify: could not reserve room for $feature" >&2
@@ -782,6 +843,7 @@ run_feature() {
   }
   local admitted=$EPOCHREALTIME
   local waited=$((SECONDS - start))
+  echo "locks ${queued/,/.} ${lock_end/,/.}" >> "$run/waits-$feature"
   start=$SECONDS
   rm -rf "$dir" "$cache/evidence/$feature"
   mkdir -p "$dir" "$cache/evidence/$feature"
@@ -938,7 +1000,9 @@ drive() {
   mkdir -p "$cache/passed"
   export VERIFY_RUN_ID=$(cat "$cache/run-id") VERIFY_LANE=0 VERIFY_APP=$(app_mode 0)
   count=$(lane_count)
-  run=$cache/drive/.run-$$
+  local drive_id=$$
+  if can_queue; then read -r drive_id < /proc/sys/kernel/random/uuid || return 1; fi
+  run=$cache/drive/.run-$drive_id
   mkdir -p "$run"
   # A pass counts for this code only when the app was started on it: 'verify up' has run since the last edit outside the skill.
   fingerprint > "$run/files"
@@ -1027,10 +1091,19 @@ drive() {
   pids+=($!)
   wait
   trap - INT TERM
-  local waited=0
-  for feature in "$@"; do waited=$((waited + $(cat "$cache/drive/$feature/waited" 2> /dev/null || echo 0))); done
+  local waited=0 duration
+  for feature in "$@"; do
+    if read -r duration 2> /dev/null < "$cache/drive/$feature/waited"; then waited=$((waited + duration)); fi
+  done
   echo
   echo "Summary ($((SECONDS - started))s, $# features$( ((waited)) && echo ", ${waited}s of feature runs waiting for room on the machine"))"
+  if ((waited)); then
+    LC_ALL=C awk '
+      $1 == "locks" { locks += $3 - $2; next }
+      { cpu += $1; memory += $2; priority += $3; locks += $4; order += $5 }
+      END { printf "Waits across features (seconds)  CPU %.1f  memory %.1f  priority %.1f  locks %.1f  order %.1f\n", cpu, memory, priority, locks, order }
+    ' "$run"/waits-*
+  fi
   for lane in "$run"/lane-failed-*; do
     [[ -f "$lane" ]] && echo "lane $(cat "$lane") did not start; its features ran on the main copy (see $cache/launch-$(cat "$lane").log)"
   done
@@ -1279,7 +1352,7 @@ case $command in
     for feature in "${not_passed[@]}"; do echo "$feature"; done > "$cache/all/failed"
     exit $result ;;
   "" | -h | help)
-    sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
+    sed -n '1d; /^# /!q; s/^# //p' "$0" ;;
   *)
     for feature in "$command" "$@"; do
       [[ -f "$skill/features/$feature.sh" ]] || { echo "verify: no features/$feature.sh (verify list shows the features)" >&2; exit 2; }
