@@ -80,10 +80,10 @@ equivalent sections instead of repeating them under new headings. Move
 dependencies out of action lists and remove steps that require no action.
 
 Add `## Changes during takeover` only if you changed the author's work.
-Summarize meaningful differences from the recorded commit, grouping
-related fixes. For code quality alone, one line is enough, such as
-“Improved code quality without changing behavior.” Skip the section for
-review, verification or a rebase alone.
+The entire section gets exactly one short line, however many fixes you made.
+Summarize the overall effect in one sentence. Don't list individual fixes
+or repeat the PR description. Skip the section for review, verification
+or a rebase alone.
 
 Follow `file-pr` rules for `Reviewed by` across all loops. Never add a
 `Filed by` line to someone else's PR.
@@ -112,10 +112,10 @@ repeating evidence and declined findings.
 [Required manual steps in order.]
 
 ## Changes during takeover
-[Same brief summary as in the PR, if applicable.]
+[Use the same single line as in the PR, if applicable.]
 
 ## Not part of this PR
-[Optional. Start each item with "bug on main" or "idea".]
+[Optional follow-ups.]
 
 Proof: <folder> · Review ledger: <file>
 ```
