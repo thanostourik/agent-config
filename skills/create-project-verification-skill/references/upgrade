@@ -46,6 +46,8 @@ cp "$shipped/recorders.md" "$skill/RECORDERS.md"
 description=$(sed -n 's/^description: //p' "$skill/SKILL.md")
 mkdir -p ".claude/skills/verify-$app"
 sed -e "s/<skill name>/verify-$app/g" -e "s|^description: .*|description: $description|" "$shipped/claude-stub.md" > ".claude/skills/verify-$app/SKILL.md"
+mkdir -p .claude/agents
+cp "$shipped/claude-recorder.md" .claude/agents/verify-recorder.md
 grep -q -x '.cache/' "$skill/.gitignore" 2> /dev/null || echo '.cache/' >> "$skill/.gitignore"
 
 folders=()

@@ -29,8 +29,6 @@ Change tool paths in `TOOLS` and `SKILL_DESTINATIONS` in
   order. It skips an empty result and adds the rules header for Cursor.
 - Sync copies nonempty agent files without converting them. Use each tool's
   native format, such as TOML for Codex.
-- An agent in `skills/<name>/agents/<tool>/` installs to that tool's agents
-  folder whenever the skill installs for that tool. It has no switch of its own.
 - Each [skill](configuration.md#adding-a-skill) includes its whole folder.
   Sync renders markers in Markdown and preserves executable bits on scripts.
   It also installs every file directly under `bin/` as an executable in

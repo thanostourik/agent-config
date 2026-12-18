@@ -45,17 +45,11 @@ def desired_files(config, home, hooks_by_tool):
         if (JIRA_FOBLET in entry.read_text()
                 and not foblet_urls(config)):
             continue
-        agents = {file: tool for tool in TOOLS
-                  for file in (skill / "agents" / tool).glob("*") if file.is_file()}
         for harness in harnesses:
             destination = home / SKILL_DESTINATIONS[harness] / skill.name
             for file in sorted(skill.rglob("*")):
                 if file.is_file():
                     target = destination / file.relative_to(skill)
-                    if file in agents:
-                        if agents[file] != harness:
-                            continue
-                        target = home / TOOLS[harness]["agents"] / file.name
                     files[target] = markdown[file] if file in markdown else file.read_bytes()
                     if file.stat().st_mode & 0o111:
                         executable.add(target)

@@ -64,8 +64,9 @@ use `skills.depatch.defaults.providers.<name>` when present.
 
 Create and maintain each choose the provider, model and effort for their
 planners and recorders. Claude Code runs them as the `verify-recorder` agent,
-which starts with a small context and sets no model of its own. The agent
-is part of the create skill and installs with it.
+which starts with a small context and sets no model of its own. The generator
+writes that agent into each project at `.claude/agents/verify-recorder.md`, so
+everyone who works on the project has it. Sync installs no copy of it.
 
 For example, this optional `config.json` override makes maintenance inherit
 the session while creation keeps its shipped settings.

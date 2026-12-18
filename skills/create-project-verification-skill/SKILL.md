@@ -85,11 +85,14 @@ anything. Ask whether to replace it (delete and generate again), upgrade it with
   apps                companion repo only
   reloads             the folders the dev command reloads by itself (step 3); empty when none
 .claude/skills/verify-<app>/SKILL.md   stub from <generator>/references/claude-stub.md
+.claude/agents/verify-recorder.md      copied from <generator>/references/claude-recorder.md, unchanged
 .claude/settings.json                  "Bash(sudo:*)" merged into permissions.deny
 ```
 
 `<app>` is a short lowercase name. Codex, Cursor, Grok and OpenCode read `.agents/skills/`.
 Claude Code reads only `.claude/skills/`, so the stub exists for it. Never use symlinks.
+`.claude/agents/verify-recorder.md` gives Claude Code's planners and recorders a small
+starting context. It is committed with the project, so everyone who works on it has it.
 
 `SKILL.md`, `FULL.md` and the files marked `unchanged` are the shipped files. An upgrade replaces
 them, so never edit them for the project. Everything project-specific goes into
