@@ -20,6 +20,18 @@ your reply and wait. Do not answer it yourself.
 
 `<generator>` below is `../create-project-verification-skill/` next to this skill's folder.
 
+## Subagents
+
+For all subagents in this skill, including repository workers and repair recorders, use
+{{agents.verify-recorder}} unless the user chooses otherwise.
+Apply this choice even when following `FULL.md` during this run. Keep it
+out of project files. If the choice is unavailable, ask before switching.
+
+In T3 Code, resolve the provider instance, model and effort option with
+`orchestrator_capabilities` and pass them in `delegate_task`'s `target`.
+Omit `target` when inheriting the session. Elsewhere use a matching native
+subagent.
+
 ## Choose the scope
 
 Without `all`, follow steps 1–4 in the current repository. With
@@ -42,8 +54,9 @@ below from any directory. Never launch another batch from a worker.
 3. Unless the user specifies otherwise, run up to two independent repositories
    at once. Serialize repositories sharing a device, port or service, or when
    isolation is uncertain. Give one agent per repository the target, skill
-   folders and instructions below. In T3 Code use `delegate_task` with that
-   target's project id and `isolation: "worktree"` when available. Otherwise
+   folders, the selected subagent settings and instructions below.
+   In T3 Code use `delegate_task` with the target's project id and
+   `isolation: "worktree"` when available. Otherwise
    use a native agent with an isolated checkout. Without delegation, do the
    same work sequentially in separate clean checkouts.
 

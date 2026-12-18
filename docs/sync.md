@@ -27,8 +27,10 @@ Change tool paths in `TOOLS` and `SKILL_DESTINATIONS` in
 
 - Sync joins the shared instructions and each tool's instructions in that
   order. It skips an empty result and adds the rules header for Cursor.
-- Sync copies nonempty agent files without converting them. Use each tool's
-  native format, such as TOML for Codex.
+- Sync renders the [verification worker preference](configuration.md#verification-workers)
+  in the global create and maintain skills and fills in [settings markers](configuration.md#markdown-markers)
+  in matching native agent definitions. Agents without a provider install
+  for every tool with a definition.
 - Each [skill](configuration.md#adding-a-skill) includes its whole folder.
   Sync renders markers in Markdown and preserves executable bits on scripts.
   It also installs every file directly under `bin/` as an executable in

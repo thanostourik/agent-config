@@ -1,4 +1,12 @@
 {
+  "default_provider": "inherit",
+  "providers": {
+    "claude": { "model": "claude-opus-5-5", "effort": "high" },
+    "codex": { "model": "gpt-6.3-astra", "effort": "high" },
+    "gemini": { "model": "gemini-4-neon", "effort": "high" },
+    "grok": { "model": "grok-4.7", "effort": "high" },
+    "cursor-grok": { "model": "grok-4.7", "effort": "high" }
+  },
   "skills": {
     "bro": { "enabled": true },
     "catch-up": { "enabled": true },
@@ -8,7 +16,10 @@
     },
     "create-project-local-stack": { "enabled": true },
     "create-project-verification-skill": { "enabled": true },
-    "depatch": { "enabled": true },
+    "depatch": {
+      "enabled": true,
+      "defaults": { "provider": "default" }
+    },
     "draftie": { "enabled": true },
     "file-pr": { "enabled": true },
     "foblet-jira": { "enabled": true },
@@ -19,29 +30,7 @@
     "peer-review": {
       "enabled": true,
       "defaults": {
-        "reviewers": ["codex", "claude", "gemini"],
-        "providers": {
-          "claude": {
-            "model": "claude-opus-5-5",
-            "effort": "high"
-          },
-          "codex": {
-            "model": "gpt-6.3-astra",
-            "effort": "high"
-          },
-          "gemini": {
-            "model": "gemini-4-neon",
-            "effort": "high"
-          },
-          "grok": {
-            "model": "grok-4.7",
-            "effort": "high"
-          },
-          "cursor-grok": {
-            "model": "grok-4.7",
-            "effort": "high"
-          }
-        }
+        "reviewers": ["codex", "claude", "gemini"]
       }
     },
     "peer-review-loop": {
@@ -59,7 +48,10 @@
     "with-verification": { "enabled": true }
   },
   "agents": {
-    "verify-recorder": { "enabled": true }
+    "verify-recorder": {
+      "enabled": true,
+      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
+    }
   },
   "hooks": {
     "guard-command": { "enabled": true },

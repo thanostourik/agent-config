@@ -51,9 +51,28 @@ A reviewer who never saw the target's code, its history, or this conversation
 designs the target from scratch, and then compares that design with the real
 code. You wrote or discussed the target, so you do not compare.
 
-Start one fresh subagent for this. In T3 Code use `delegate_task` with
-`mode: "async"`. Otherwise use the tool's own subagent. Use the current
-provider and model unless the user chose others.
+Start one fresh subagent. For plain `depatch` use provider `{{defaults.provider}}`,
+model `{{defaults.model}}` and effort `{{defaults.effort}}`. Each `inherit`
+means keep that setting from the current session.
+
+An explicit user choice always wins. When the user names a provider
+(for example, `depatch with claude`), use its row below for any model
+or effort they leave unspecified. Never carry over a different provider's model.
+
+| Provider | Model | Effort |
+| --- | --- | --- |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` |
+| `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` |
+| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` |
+| `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` |
+
+In T3 Code use `delegate_task` with `mode: "async"`. Omit `target` when
+inheriting all settings. Otherwise resolve the provider instance, model ID
+and effort option with `orchestrator_capabilities` and pass them in
+`target: {providerInstanceId, model, options}`. Outside T3 use a matching
+native subagent. If the selection is unavailable or ambiguous, ask before
+switching.
 
 Give the reviewer only:
 

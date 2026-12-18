@@ -32,22 +32,59 @@ next `./sync --apply` removes it from every tool.
 { "skills": { "bro": { "enabled": false } } }
 ```
 
+### Models and effort
+
+The shipped settings in [config.defaults.json](../config.defaults.json)
+work without any entries in `config.json`. Copy only fields you want to
+change. Copying an unchanged value pins it across future updates.
+
+| Setting | Shipped behavior |
+| --- | --- |
+| `default_provider` | `inherit` uses the current session's provider, model and effort. |
+| `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
+| `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
+| `agents.verify-recorder.defaults` | Subagents of the global create and maintain skills use Claude Sonnet 5.5 at medium effort. |
+
+Both `defaults` entries accept `provider`, `model` and `effort`.
+
+- To change just the model or effort, set only that field.
+- Naming a provider selects its shared settings. Add `model` or `effort`
+  alongside `provider` to override either for this task.
+- Use `"provider": "default"` to follow `default_provider`, or
+  `"provider": "inherit"` to follow the current session directly.
+- An explicit request wins for that run.
+
+Peer review picks providers from its [reviewer list](#change-a-skill-default).
+To customize one named reviewer, set `model` or `effort` under
+`skills.peer-review.defaults.providers.<name>`. Named depatch requests
+use `skills.depatch.defaults.providers.<name>` when present.
+
+### Verification workers
+
+Only `create-project-verification-skill` and `maintain-project-verification-skill`
+use `agents.verify-recorder.defaults` for their subagents. This includes
+workers they start while following a project's `FULL.md`. A choice you make
+for a run takes precedence. To use the session for both skills, set
+`"provider": "inherit"` under `agents.verify-recorder.defaults`.
+
+Running `/verify-<app>` or `/verify-<app> full` directly inherits the current
+session's provider, model and effort unless the user chooses otherwise.
+The project files never receive the global skills' selection.
+
+After changing a preference, run `./sync --apply` here and start a fresh
+session. Older projects can remove their old launch commands with a
+[verification skill upgrade](verification.md#keep-up-with-this-repository).
+
 ### Change a skill default
 
-Some skills expose a `defaults` object in `config.defaults.json` (for example reviewer
-lists, models, effort levels, and default Jira assignee). Copy the key you want into
-`config.json` and give it a new value. A list replaces the whole shipped list.
+Use `skills.<name>.defaults` for settings such as the Jira assignee, reviewer
+order or review loop budget. A list replaces the whole shipped list.
 
 ```json
 {
   "skills": {
     "peer-review": {
-      "defaults": {
-        "reviewers": ["codex", "claude", "gemini"],
-        "providers": {
-          "codex": { "model": "<model id>" }
-        }
-      }
+      "defaults": { "reviewers": ["codex", "claude", "gemini"] }
     },
     "peer-review-loop": {
       "defaults": {
@@ -59,14 +96,14 @@ lists, models, effort levels, and default Jira assignee). Copy the key you want 
 }
 ```
 
-Both skills use the same ordered `reviewers` list. The main agent runs the first
-two that are not its own provider, in parallel. If one cannot run or fails, the
-next in the list takes its place, with the agent's own provider last.
-The example changes only Codex's model and keeps its shipped effort. An explicit
-request takes precedence. The loop can stop after one clean round. It extends
-the budget for serious security, data loss or state management bugs.
+Each reviewer must be a configured provider. Both skills use this ordered list.
+By default the main agent runs the first two reviewers from other providers
+in parallel. If one fails, the next takes its place, with the agent's own
+provider last. An empty list disables automatic selection. The loop can stop
+after one clean round. It extends the budget for serious security, data loss
+or state management bugs.
 
-When migrating overrides, move each `codex_model` or `codex_effort` value to
+When migrating older overrides, move each `codex_model` or `codex_effort` value to
 `providers.codex.model` or `providers.codex.effort` as nested objects. Do the
 same for the other providers, using `cursor-grok` for `cursor_grok`. Rename
 `rounds` and `max_rounds` to `round_budget` and `extended_round_budget`.
@@ -139,19 +176,26 @@ The tool keys are `claude-code`, `codex`, `grok`, `opencode`, `cursor` and
 
 ### Markdown markers
 
-To expose a configurable value, write `{{defaults.<name>}}` in any Markdown
-file in the skill. Declare its shipped value under
-`skills.<skill>.defaults.<name>` in `config.defaults.json`. Dots select nested
-objects. For example, `{{defaults.providers.codex.model}}` reads the model in
-the [override example](#change-a-skill-default).
+Use `{{providers.claude.model}}` and `{{providers.claude.effort}}` in skill
+Markdown for a named provider. Sync resolves each field from the
+[local override or shared settings](#models-and-effort). The marker stays
+the same when you add or remove an override. Other skill markers use
+`{{defaults.<name>}}` for `skills.<skill>.defaults.<name>`. Dots select
+nested objects.
+
+Native agent definitions use `{{defaults.model}}` and `{{defaults.effort}}`.
+The [agent provider](#models-and-effort) selects the tool and supplies both
+fields unless overridden. In the global create and maintain skills' `SKILL.md`
+files, `{{agents.verify-recorder}}` inserts the resolved choice for
+[verification workers](#verification-workers).
 
 - Each key starts with a lowercase ASCII letter and uses lowercase letters,
   digits, underscores or hyphens.
 - Use a nonempty single-line string without surrounding whitespace, `{{`
   or `}}`, or a list of such strings. Sync joins lists with a comma and a
   space. An empty list renders as `none`.
-- Every marker needs a value and every configured default needs a marker.
-  Sync checks both directions even for disabled skills.
+- Every marker needs a value. Sync rejects unused skill defaults even for
+  disabled skills.
 
 Two other markers use the same list formatting. `{{allow.restricted}}` works
 in instructions and skill Markdown. It inserts the
