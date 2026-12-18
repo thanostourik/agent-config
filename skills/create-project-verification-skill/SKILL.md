@@ -504,6 +504,11 @@ Every recipe waits on the environment in every run.
 4. Write the first recipe yourself, for the simplest feature. Follow the Recipes section of
    the copied `SKILL.md`. The recorder of its group completes it. Run `bin/verify <feature>`
    until it passes. Every recorder copies this recipe as its example, so make it clean.
+   Check the profile before handing it to recorders. Start from the cheapest setup that
+   preserves the behavior under test. Seed prerequisites through run-local helpers,
+   reuse authenticated sessions within each actor and keep each action with its state
+   check. Drive setup through the UI when setup itself is being verified. Check that
+   browser calls, navigation and waits in the slowest step each contribute to the proof.
    Then:
    - Drive the main create path by hand once: create the same record twice, and read it as
      a second tenant or user. Write what that shows about ids, uniqueness and shared data
@@ -539,6 +544,10 @@ feature already ran on it during recording). Run steps 2 to 4 of Full in the cop
 load and repeatability without a cold restart wait. Send failing features, uncovered lines
 or invalid not-driven reasons to fresh slim repair recorders (`bin/brief --repair`), at
 most 3 features each, and repeat `verify all --failed` until clean.
+
+Use the full drive's profile to review the longest active features and their shared
+helpers. Distinguish setup, browser calls and cleanup from queue waits. Remove
+avoidable work and repeat the same checks to confirm the improvement and evidence.
 
 Then run `bin/verify down` once and run step 5's final `verify all` (with no `--jobs`),
 which starts a fresh production environment from scratch and proves every feature passes on

@@ -53,8 +53,14 @@ The skill drives the app through `bin/verify`:
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
 | `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
+| `bin/verify --profile` | Ranks each feature’s latest measurement by active time. Each drive prints its five slowest features and saves a table under `.cache/profiles/`. |
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
+
+Use the slowest step and browser call counts to find redundant work. Browser duration
+is part of active time. Queue waits are separate. Compare the same passing recipes
+under similar load. Timing reports omit command arguments and step text. Performance
+hints from `verify lint` are advisory.
 
 On Linux, upgraded runners sharing a runtime directory coordinate through file locks,
 even across PID namespaces. Upgrade every project that shares the queue. Older runners
