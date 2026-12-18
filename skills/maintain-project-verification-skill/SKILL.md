@@ -267,3 +267,29 @@ Repeat affected drives individually with slow responses. Compare timings and
 failures with the previous helper. When a separate rollout includes a full suite,
 check the same recipes under load. Investigate every failure even if a later
 drive passes.
+
+## Optimize expensive recipes
+
+During step 3 of each live upgrade, including each skill in a batch, do this before
+teardown. Follow the user's scope. A clean no-op or static-only check stays static.
+A timing hint alone never requires a launch, a recipe edit or a PR.
+
+1. Review the upgrade's previous pass times, lint hints and `bin/verify --profile`.
+   Without history, use the first required drives. Rank passing recipes by active
+   time and inspect the slowest steps and repeated browser calls. Choose expensive
+   examples for the required smoke checks when they cover the same behavior.
+2. Optimize avoidable work in the hottest recipes and their project helpers. Use
+   run-local setup, reuse sessions within one actor and combine related operations.
+   Replace fixed delays with waits for the action's result. Keep isolation, negative
+   checks, persisted reads, evidence and intentional timers. A queue delay is not
+   recipe work. Never change concurrency, assertions or timeouts to claim a gain.
+3. Before editing a candidate, drive it by name at least twice on the warm stack.
+   Save the profiles and evidence separately because another drive replaces its
+   evidence. Repeat after editing with the same inputs, users, job settings and
+   comparable load. Check cold setup separately when reuse changes. Compare all
+   results, expectations and evidence, including failures, and the median active
+   times and call counts. Keep only repeatable gains beyond run variation with
+   equivalent proof. Remove only your own unsuccessful optimizations.
+4. Lint and repeat affected selection and required checks for retained edits. Report
+   the before and after measurements, proof and any limitations with that skill's
+   results. Keep the normal batch and no-op reporting rules.
