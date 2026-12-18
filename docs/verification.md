@@ -53,12 +53,27 @@ The skill drives the app through `bin/verify`:
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
 | `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
+| `bin/verify --profile` | Ranks each feature’s latest measurement by active time. Each drive prints its five slowest features and saves a table under `.cache/profiles/`. |
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
 
-All runs on the machine share a single queue. The queue keeps 20% of memory free (both on
-the host and inside any container or cgroup memory limit, such as a TourikOS world) and
-prioritizes smaller runs over larger ones.
+Use the slowest step and browser call counts to find redundant work. Browser duration
+is part of active time. Queue waits are separate. Compare the same passing recipes
+under similar load. Timing reports omit command arguments and step text. Performance
+hints from `verify lint` are advisory.
+
+On Linux, upgraded runners sharing a runtime directory coordinate through file locks,
+even across PID namespaces. Each drive keeps its own limit from `--jobs`, the project's
+`jobs` file or the machine's core count, in that order. The shared queue gives drives
+of up to five features priority over larger drives. It reserves 20% of host and cgroup
+memory by default and always lets one feature start.
+
+When Linux reports CPU pressure, the queue also adjusts how many features can start
+across all drives. On 32 logical CPUs the limit starts at 24 and can fall to 12.
+Running features continue. Without pressure data the memory checks still apply.
+See the [generated skill](../skills/create-project-verification-skill/references/verify-skill.md)
+for the thresholds and wait breakdown. Upgrade projects sharing the queue together.
+Older runners can bypass the CPU limit and PID-based runners miss the reservations.
 
 In any repository, you can add "with verify" (or "with verification") to a request. The
 `with-verification` skill then finds the project's `verify-<app>` skill—or its companion

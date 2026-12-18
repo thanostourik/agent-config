@@ -253,3 +253,51 @@ run it.
 
 Then delete `.cache/upgrade/`. A later upgrade on this machine would otherwise take its old
 files for its own and list their work again.
+
+## Upgrading past the Playwright pause
+
+When the upgrade adds `PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0` to `bin/pw.sh`, use fresh
+sessions for the affected drives in step 3. The CLI reads this setting at startup.
+Check helpers and recipes for reads, reloads, absence checks and screenshots that
+relied on the old 500 ms pause. Remove advice in `PROJECT.md` to wait a few frames
+or an unrelated round trip. Follow the Recipes rules at the action that starts
+the work and keep the original proof.
+
+Repeat affected drives individually with slow responses. Compare timings and
+failures with the previous helper. When a separate rollout includes a full suite,
+check the same recipes under load. Investigate every failure even if a later
+drive passes.
+
+## Upgrading the shared queue
+
+When an upgrade adds CPU pressure checks, keep the project's `jobs` and memory
+settings. Remove stale advice in `PROJECT.md` about machine-wide job caps or
+smaller suites always going first. During live proof, compare the queue waits
+and active time separately. Tell the user if other projects sharing the runtime
+directory still need upgrades. Older runners can bypass the shared limit.
+
+## Optimize expensive recipes
+
+During step 3 of each live upgrade, including each skill in a batch, do this before
+teardown. Follow the user's scope. A clean no-op or static-only check stays static.
+A timing hint alone never requires a launch, a recipe edit or a PR.
+
+1. Review the upgrade's previous pass times, lint hints and `bin/verify --profile`.
+   Without history, use the first required drives. Rank passing recipes by active
+   time and inspect the slowest steps and repeated browser calls. Choose expensive
+   examples for the required smoke checks when they cover the same behavior.
+2. Optimize avoidable work in the hottest recipes and their project helpers. Use
+   run-local setup, reuse sessions within one actor and combine related operations.
+   Replace fixed delays with waits for the action's result. Keep isolation, negative
+   checks, persisted reads, evidence and intentional timers. A queue delay is not
+   recipe work. Never change concurrency, assertions or timeouts to claim a gain.
+3. Before editing a candidate, drive it by name at least twice on the warm stack.
+   Save the profiles and evidence separately because another drive replaces its
+   evidence. Repeat after editing with the same inputs, users, job settings and
+   comparable load. Check cold setup separately when reuse changes. Compare all
+   results, expectations and evidence, including failures, and the median active
+   times and call counts. Keep only repeatable gains beyond run variation with
+   equivalent proof. Remove only your own unsuccessful optimizations.
+4. Lint and repeat affected selection and required checks for retained edits. Report
+   the before and after measurements, proof and any limitations with that skill's
+   results. Keep the normal batch and no-op reporting rules.
