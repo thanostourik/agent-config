@@ -393,8 +393,8 @@ Write `PROJECT.md`, about 10 KB, with these sections:
     move it with `page.clock.runFor`.
   - Under a paused fake clock `waitForFunction` hangs, because it polls on animation
     frames: pass `{ polling: 100 }`.
-  - `verify lint` refuses `waitForTimeout`. To prove that an action changed nothing, wait
-    for two animation frames or one round trip to the server, then check.
+  - `verify lint` refuses `waitForTimeout`. Animation frames and unrelated requests
+    cannot prove that an action finished. Follow the Recipes section of `SKILL.md`.
   - Text that a list repeats matches twice, and `getByText` then fails: scope the locator
     to its container, or pass `exact: true`.
   - `pw.sh snapshot --filename` needs an absolute path.
@@ -504,6 +504,11 @@ Every recipe waits on the environment in every run.
 4. Write the first recipe yourself, for the simplest feature. Follow the Recipes section of
    the copied `SKILL.md`. The recorder of its group completes it. Run `bin/verify <feature>`
    until it passes. Every recorder copies this recipe as its example, so make it clean.
+   Check the profile before handing it to recorders. Start from the cheapest setup that
+   preserves the behavior under test. Seed prerequisites through run-local helpers,
+   reuse authenticated sessions within each actor and keep each action with its state
+   check. Drive setup through the UI when setup itself is being verified. Check that
+   browser calls, navigation and waits in the slowest step each contribute to the proof.
    Then:
    - Drive the main create path by hand once: create the same record twice, and read it as
      a second tenant or user. Write what that shows about ids, uniqueness and shared data
@@ -540,12 +545,16 @@ load and repeatability without a cold restart wait. Send failing features, uncov
 or invalid not-driven reasons to fresh slim repair recorders (`bin/brief --repair`), at
 most 3 features each, and repeat `verify all --failed` until clean.
 
+Use the full drive's profile to review the longest active features and their shared
+helpers. Distinguish setup, browser calls and cleanup from queue waits. Remove
+avoidable work and repeat the same checks to confirm the improvement and evidence.
+
 Then run `bin/verify down` once and run step 5's final `verify all` (with no `--jobs`),
 which starts a fresh production environment from scratch and proves every feature passes on
 a clean boot under full load.
 
-The runner starts up to as many features at once as the machine has cores, each only when
-the machine-wide queue has room. Write a `jobs` file only when the project needs a lower
+Each drive defaults to one job per core. The shared Linux queue also checks memory and
+CPU pressure before starting features. Write a `jobs` file only when the project needs a lower
 limit, such as a service with few connections. When `# alone` features remain and two
 copies do not clash on ports, write into the skill's `lanes` file the most extra copies a
 drive may start: about their total time divided by the longest parallel feature.

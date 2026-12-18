@@ -17,6 +17,13 @@ app=${skill##*/verify-}
 keep=$skill/.cache/upgrade
 mkdir -p "$keep" "$skill/bin" "$skill/features"
 todo=()
+for helper in verify lib.sh pw.sh; do
+  [[ $helper == pw.sh && ! -f "$skill/pw-version" ]] && continue
+  if ! cmp -s "$shipped/$helper" "$skill/bin/$helper"; then
+    todo+=("During live proof, follow 'Optimize expensive recipes' in the maintenance skill. Start with the profile and lint hints.")
+    break
+  fi
+done
 
 if [[ -f "$skill/SKILL.md" ]] && ! grep -q 'shipped by `create-project-verification-skill`' "$skill/SKILL.md"; then
   cp "$skill/SKILL.md" "$keep/SKILL.md"
@@ -138,6 +145,16 @@ echo "Upgraded $skill to the current generator."
 ((${#removed[@]})) && echo "Removed: ${removed[*]}"
 ((pointers)) && echo "Deleted $pointers '# expects:' lines that only pointed at another feature ('covered by')"
 echo
+if ((${#todo[@]})); then
+  for file in "$skill"/features/*.sh; do
+    feature=${file##*/}
+    dir=$skill/.cache/drive/${feature%.sh}
+    [[ -s "$dir/seconds" && -f "$dir/result" && $(< "$dir/result") == pass ]] || continue
+    seconds=$(< "$dir/seconds")
+    [[ $seconds =~ ^[0-9]+$ ]] || continue
+    printf '%ss %s\n' "$seconds" "${feature%.sh}"
+  done | sort -rn | sed -n '1,5s/^/Previous pass: /p'
+fi
 echo "Left for an agent:"
 [[ -f "$skill/PROJECT.md" ]] || todo+=("Write $skill/PROJECT.md from $keep/SKILL.md and $keep/README.md, as the generator's step 3 describes.")
 for script in launch.sh cleanup.sh doctor.sh; do
