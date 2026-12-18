@@ -12,10 +12,13 @@
     "catch-up": { "enabled": true },
     "create-jira-issue": {
       "enabled": true,
-      "defaults": { "assignee": "ato" }
+      "defaults": { "assignee": "none" }
     },
     "create-project-local-stack": { "enabled": true },
-    "create-project-verification-skill": { "enabled": true },
+    "create-project-verification-skill": {
+      "enabled": true,
+      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
+    },
     "depatch": {
       "enabled": true,
       "defaults": { "provider": "default" }
@@ -25,7 +28,10 @@
     "foblet-jira": { "enabled": true },
     "grill-me": { "enabled": true },
     "html-communication": { "enabled": true },
-    "maintain-project-verification-skill": { "enabled": true },
+    "maintain-project-verification-skill": {
+      "enabled": true,
+      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
+    },
     "modernize": { "enabled": true },
     "peer-review": {
       "enabled": true,
@@ -48,10 +54,7 @@
     "with-verification": { "enabled": true }
   },
   "agents": {
-    "verify-recorder": {
-      "enabled": true,
-      "defaults": { "provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium" }
-    }
+    "verify-recorder": { "enabled": true }
   },
   "hooks": {
     "guard-command": { "enabled": true },

@@ -88,14 +88,14 @@ def load_config():
             if "enabled" in entry and not isinstance(entry["enabled"], bool):
                 raise ValueError(
                     f"configuration {section}.{name}.enabled must be true or false")
-            if section in ("skills", "agents") and "defaults" in entry:
+            if section == "agents" and "defaults" in entry:
+                raise ValueError(f"configuration agents.{name} only controls installation. "
+                                 "Set defaults under skills.<name>.defaults")
+            if section == "skills" and "defaults" in entry:
                 defaults = entry["defaults"]
                 path = f"configuration {section}.{name}.defaults"
                 if not isinstance(defaults, dict):
                     raise ValueError(f"{path} must be an object")
-                if section == "agents" and ("provider" not in defaults or
-                                            defaults.keys() - {"provider", "model", "effort"}):
-                    raise ValueError(f"{path} requires a provider and accepts model and effort")
                 if "providers" in defaults:
                     validate_providers(defaults["providers"], f"{path}.providers", providers)
                 if "provider" in defaults:
