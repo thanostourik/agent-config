@@ -85,7 +85,7 @@ anything. Ask whether to replace it (delete and generate again), upgrade it with
   apps                companion repo only
   reloads             the folders the dev command reloads by itself (step 3); empty when none
 .claude/skills/verify-<app>/SKILL.md   stub from <generator>/references/claude-stub.md
-.claude/agents/verify-recorder.md      copied from <generator>/references/claude-recorder.md, unchanged
+.claude/agents/verify-recorder.md      copied from <generator>/agents/claude-code/verify-recorder.md, unchanged
 .claude/settings.json                  "Bash(sudo:*)" merged into permissions.deny
 ```
 
