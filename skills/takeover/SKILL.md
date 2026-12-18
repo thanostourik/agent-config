@@ -115,7 +115,7 @@ repeating evidence and declined findings.
 [Use the same single line as in the PR, if applicable.]
 
 ## Not part of this PR
-[Optional. Start each item with "bug on main" or "idea".]
+[Optional follow-ups.]
 
 Proof: <folder> · Review ledger: <file>
 ```
