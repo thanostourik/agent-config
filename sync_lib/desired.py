@@ -53,6 +53,11 @@ def desired_files(config, home, hooks_by_tool):
                     files[target] = markdown[file] if file in markdown else file.read_bytes()
                     if file.stat().st_mode & 0o111:
                         executable.add(target)
+            if harness in TOOLS:
+                for agent in (skill / "agents" / harness).glob("*"):
+                    if agent.is_file():
+                        files[home / TOOLS[harness]["agents"] / agent.name] = (
+                            files[destination / agent.relative_to(skill)])
 
     unknown = {name for name, entry in (config.get("skills") or {}).items()
                if entry.get("defaults") and name not in skill_names}
