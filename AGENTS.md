@@ -25,6 +25,8 @@ Keep real Jira URLs and personal repository allowlists in the gitignored
 - `instructions/` holds shared and tool-specific preferences.
 - `skills/<name>/SKILL.md` defines a skill. Sync copies the entire folder.
 - `agents/<tool>/` holds agent definitions in the tool's native format.
+  An agent that belongs to one skill lives in `skills/<name>/agents/<tool>/`
+  and installs with that skill.
 - `hooks/shared/` holds hooks that sync translates for each tool.
   `hooks/<tool>/` holds native hooks. OpenCode uses only shared hooks,
   through `opencode-hooks.js`.

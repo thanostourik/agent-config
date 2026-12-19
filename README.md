@@ -66,7 +66,7 @@ you want to change. Git ignores `config.json`. This example disables `bro` in ev
 [Model settings](docs/configuration.md#models-and-effort) ship in
 [config.defaults.json](config.defaults.json). Depatch inherits the current
 session. The global create and maintain skills use Claude Sonnet 5.5 at medium
-effort for their subagents. A project's own verification skill inherits the session.
+effort for their planners and recorders. A project's own verification skill inherits the session.
 Leave these keys out of `config.json` to follow the shipped settings.
 
 Run `./sync --apply` after changing settings. See [configuration](docs/configuration.md)

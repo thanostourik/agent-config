@@ -83,14 +83,22 @@ example and a phone example) in one call: it validates each map, writes
 `.cache/brief/common.md` and one brief per group file, and prints the groups heaviest first.
 When the environment is up, start one recorder
 per group file, every group at once, in that heaviest-first order. Their feature runs wait
-in the machine's queue, so they need no limit of their own.
+in the machine's queue, so they need no limit of their own. In T3 Code use `delegate_task`
+with `mode: "async"`. Otherwise use your tool's own background subagent: the agent type
+`verify-recorder` when your tool lists it. Give each the provider, model and effort chosen
+for this run: the session's, unless the user or the skill that sent you here chose others.
+When your tool will not start more subagents:
 
-### Launch a planner or recorder
-
-Start a fresh subagent for each planner, recorder and repair. Inherit the
-session's provider, model and effort unless the user has chosen otherwise
-for verification. When slots fill up, queue the next wave, heaviest groups
-first. Batch 4 to 6 newly free slots in one turn.
+- If your session runs commands without asking, start the rest as headless sessions of the
+  chosen provider's CLI, in the background, from the repository root. Give each the short
+  prompt, and send its output to `.cache/recorders/<area>.<n>.log`:
+  `claude -p "<short prompt>" --model <model> --permission-mode bypassPermissions` or
+  `codex exec -m <model> --full-auto "<short prompt>"`. Each is a process of its own, so run
+  `verify room` before starting each one: it returns once the machine has room.
+- Otherwise start the next wave of queued planners or recorders as slots free up (batching
+  4 to 6 newly free slots in one turn instead of waking for each single return). Start the
+  heaviest groups first, in the order `bin/brief` prints.
+- With no subagents and no CLI, plan and record the areas yourself.
 
 Never block on a foreground command while planners or recorders run, or their returns
 reach you late. To wait for a result file in the background, name it by its absolute path
@@ -119,8 +127,8 @@ You are a recorder for verify-<app>, with the repository root <absolute path>. R
 follow "Record a group" from the first file for your group, <area>.<n>.
 ```
 
-Give each repair recorder a slim brief. Resuming a finished recorder sends
-its 50k+ tokens of context on every turn. Run
+A repair starts a **fresh** `verify-recorder` with a slim brief instead of resuming a
+finished recorder (whose old context holds 50k+ tokens and costs more on every turn). Run
 `bin/brief --repair-all` (or `bin/brief --repair <id> <feature>...` for at most 3 features
 per group) and give each batch this prompt:
 
