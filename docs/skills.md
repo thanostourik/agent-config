@@ -28,6 +28,15 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 | `peer-review-loop` | The main agent decides which findings to fix, verifies changes and repeats peer review as needed within the round budget. A fresh reviewer checks the evidence. Follow-up loops cover new commits. |
 | `depatch` | Checks whether code reads like patches piled on patches or is more complicated than it needs to be. A fresh agent designs it from scratch without seeing the code, then compares. It changes no code. It uses the [configured blind reviewer](configuration.md#models-and-effort) unless you name one, for example `depatch with claude`. |
 
+The [depatch helper](../skills/depatch/depatch) ships beside the skill.
+`prepare` resolves the branch's merge base or an explicit set of paths and
+creates a fresh directory under `.scratch/depatch/`. After the agent writes
+the spec, `brief` prints the instructions for a fresh reviewer. The reviewer
+saves a design before `compare` shows Git history, diff sizes and local
+changes. This ordering helps prevent accidental exposure. The reviewer
+still has access to the checkout. Finally, `check` lists the notes and
+fails if a required one is missing or empty.
+
 ## Planning and writing
 
 | Skill | What it does |
