@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+ISSUE = r"[A-Z][A-Z0-9]*-[0-9]+"
+SECTIONS = ("What changed", "Verification", "Dependencies", "Action needed")
+ATTRIBUTION = {"none": [], "filed": ["Filed"], "reviewed": ["Reviewed"], "both": ["Reviewed", "Filed"]}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+
+def stack_base(stack, branch):
+    try:
+        base = "origin/" + stack["trunk"]
+        for layer in stack["branches"]:
+            if layer["name"] == branch:
+                return base
+            if not layer["isMerged"]:
+                base = layer["name"]
+    except (KeyError, TypeError):
+        sys.exit("Expected stack data from gh stack view --json.")
+    sys.exit(f"Stack does not list {branch}.")
+
+
+def review_counts(branch):
+    path = Path(git("rev-parse", "--show-toplevel")) / ".scratch" / branch / "review-loops.json"
+    if not path.exists():
+        print("No local review counts. Check the loop reports.")
+        return
+    try:
+        loops = json.loads(path.read_text())
+        totals = Counter((provider, review["model"]) for loop in loops for entry in loop["rounds"]
+                         for provider, review in entry["completed"].items())
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
+        sys.exit(f"Cannot count reviews in {path}. Check the loop reports.")
+    print("Completed reviews on this branch:")
+    for (provider, model), count in totals.items():
+        print(f"  {provider} ({model}): {count} {'round' if count == 1 else 'rounds'}")
+    if not totals:
+        print("  none")
+
+
+def context(args, branch):
+    print("Branch:", branch)
+    if args.stack is not None:
+        base = stack_base(json.loads(args.stack), branch)
+        print("Stack base:", base)
+    else:
+        base = args.base or git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        print("Base:", base)
+    commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+    print(git("log", "--oneline", f"{commit}..HEAD") or "No commits ahead of the base.")
+    print(git("diff", "--stat", f"{commit}...HEAD") or "No changes.")
+    review_counts(branch)
+
+
+def check_title(title, issue):
+    if issue and not title.endswith(f" ({issue})"):
+        sys.exit(f"End the title with ({issue}).")
+    summary = title.removesuffix(f" ({issue})") if issue else title
+    if not re.fullmatch(r"(?:feat|fix|refactor|chore|test|docs)\([^()\s]+\): \S[^\n]*", summary):
+        sys.exit("Use type(scope): summary for the title.")
+
+
+def check_sections(body):
+    parts = re.split(r"^##[ \t]+(.+?)[ \t]*$", body, flags=re.MULTILINE)
+    headings = parts[1::2]
+    expected = [name for name in SECTIONS if name in headings or name in SECTIONS[:2]]
+    if not parts[0].strip() or headings != expected:
+        sys.exit("Include an introduction followed by " + ", ".join(expected) + " in order.")
+    for name, section in zip(headings, parts[2::2]):
+        text = section.strip()
+        if not text:
+            sys.exit(f"Empty section: {name}")
+        if name == "What changed" and not re.match(r"[-*+]\s+\S", text):
+            sys.exit("Use bullets for What changed.")
+        if name == "Verification" and len(text.splitlines()) != 1:
+            sys.exit("Use one line for Verification.")
+
+
+def check_attribution(body, attribution):
+    if re.search(r"^[ \t]*(?:Co-authored-by:|(?:🤖 )?Generated (?:by|with)\b)", body, re.I | re.M):
+        sys.exit("Remove generated footers and co-author trailers.")
+    lines = body.splitlines()
+    expected = ATTRIBUTION[attribution]
+    found = re.findall(r"^[ \t]*(Reviewed|Filed) by\b", body, flags=re.MULTILINE | re.IGNORECASE)
+    if found != expected:
+        sys.exit(f"Expected attribution: {attribution}.")
+    for kind in reversed(expected):
+        line = lines.pop()
+        if not lines or lines.pop().strip() or not re.fullmatch(rf"{kind} by .+ through .+\.", line):
+            sys.exit(f"Put {kind} by in its own final paragraph with the model and harness.")
+        if kind == "Reviewed":
+            for entry in re.split(r", (?:and )?| and ", line.removeprefix("Reviewed by ")[:-1]):
+                if not re.fullmatch(r".+ through .+ \((?:1 round|[2-9] rounds|[1-9]\d+ rounds)\)", entry):
+                    sys.exit("Include each reviewer’s model, harness and completed round count.")
+    return "\n".join(lines).strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Inspect a branch or check a draft PR without filing it.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    inspect = commands.add_parser("context")
+    base = inspect.add_mutually_exclusive_group()
+    base.add_argument("--base", help="Base ref, defaulting to origin/HEAD")
+    base.add_argument("--stack", help="JSON from gh stack view --json")
+    check = commands.add_parser("check", help="Read the description from stdin")
+    check.add_argument("--title", required=True)
+    check.add_argument("--issue", help="Issue key, inferred from the branch when omitted")
+    check.add_argument("--custom", action="store_true", help="Skip the default section format")
+    check.add_argument("--attribution", choices=ATTRIBUTION, default="none")
+    args = parser.parse_args()
+    branch = git("branch", "--show-current")
+    if not branch:
+        sys.exit("Run from the PR branch.")
+    if args.command == "context":
+        return context(args, branch)
+    issue = re.search(rf"(?:^|/)({ISSUE})(?:-|$)", branch)
+    check_title(args.title, args.issue or (issue and issue[1]))
+    body = check_attribution(sys.stdin.read().strip(), args.attribution)
+    if not body:
+        sys.exit("Provide a PR description on stdin.")
+    if not args.custom:
+        check_sections(body)
+    print("PR draft checks passed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Git exited with {error.returncode}.")
+    except (OSError, json.JSONDecodeError) as error:
+        sys.exit(str(error))

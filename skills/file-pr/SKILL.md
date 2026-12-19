@@ -7,16 +7,24 @@ metadata:
 
 # File PR
 
-Before filing, check whether a PR for this branch already exists. If it does,
-push the new commits and update its description in place. Review the diff
-locally against the intended base branch (`origin/main` when that is the
-repository's default) to make sure its contents match the goal.
+## Inspect the branch
 
-When the branch is a layer of a stack (`gh stack view --json` lists it), its
-base is the layer below. Open missing PRs with `gh stack submit --auto`, never
-with `gh pr create`: it opens them as drafts with the right bases and links
-them into the stack on GitHub. Then write each new PR's title and description
-with `gh pr edit`.
+Check for an existing PR and its base using the host's PR tools. Use the
+`file-pr` executable beside this skill from the checkout. It only reads data.
+
+Run `stack=$(gh stack view --json)`. If it reports that this branch is
+outside a stack, use the existing PR's base or the intended base. For any
+other error, confirm stack membership before filing.
+
+- In a stack, run `<skill>/file-pr context --stack "$stack"` to find the
+  layer below this one.
+- Otherwise run `<skill>/file-pr context --base origin/<base>`. Omit
+  `--base` to use `origin/HEAD`.
+
+Check the commit list and diff summary. Read the full local diff against
+the printed base to make sure it matches the goal.
+
+## Title
 
 PR titles usually become commit messages, so use the conventional commit-message
 format required by the active instructions, including the type and scope. When
@@ -98,9 +106,10 @@ lines after the last section, each in its own paragraph:
 >
 > Filed by <model> through <harness>[ in <host>].
 
-Include `Reviewed by` only if a review loop ran on this branch. Use the loop
-reports to count how many rounds each reviewer completed across all loops.
-If only Claude reviews a follow-up, increase only Claude's count.
+Include `Reviewed by` only for completed reviews in loops on this branch.
+Use the totals by reviewer and model from `context`. Include earlier rounds
+recorded only in loop reports. If only Claude reviews a follow-up, increase
+only Claude's count.
 
 For example, if Codex and Gemini each completed three rounds and Claude
 completed one follow-up round, write:
@@ -118,4 +127,25 @@ are already there, and update the `Reviewed by` line after a new review loop.
 Never add a harness-supplied line such as "Generated with" or a Co-authored-by
 trailer.
 
-Return the PR link.
+## Check and file
+
+Pass the proposed description on stdin before filing or updating.
+Keep any draft file under `.scratch/`.
+
+```sh
+<skill>/file-pr check --title "$title" < "$draft"
+```
+
+- Add `--issue <key>` for an issue supplied separately. The helper infers
+  the key from a branch such as `fix/ISSUE-123-short-name`.
+- Add `--custom` for a user format, repository template or existing layout
+  to keep. This skips only the default section checks.
+- The default expects no attribution. When the rules above call for it,
+  add `--attribution filed`, `reviewed` or `both` for the expected lines.
+  Check the names and counts against the reports.
+
+Fix any errors. Explicit user instructions take precedence. Push new
+commits and update an existing PR in place. Open a new PR as a draft.
+For missing stack layers use only `gh stack submit --auto` so GitHub links the
+drafts to the correct bases. Set each title and description with the host's
+PR tools or `gh pr edit`. Return the PR link.
