@@ -78,7 +78,7 @@ Sync installs the scripts in `bin/` to `~/.local/bin/`.
 
 | Script | What it does |
 |---|---|
-| `peer-review` | Runs one local reviewer or prepares a delegated task. Prints the review directory under `.scratch/` first. See [setup](../SETUP.md#peer-review). |
+| `peer-review` | Selects reviewers, runs one review or prepares a delegate, and [tracks review rounds](#track-a-review-loop). See [setup](../SETUP.md#peer-review). |
 | `modernize` | Does every git and `gh` step of the rebase, and stops when a conflict needs resolving. Needs `git`, a logged-in `gh`, and `jq`; stacked PRs also need the `gh stack` extension. |
 | `squash-merge-pr` | Does every git and `gh` step of the squash merge. Needs `git`, a logged-in `gh`, and `jq`. |
 | `usage-report` | Prints how many tokens each Codex and Claude Code session used, subagents included. Needs only Python. |
@@ -104,6 +104,35 @@ and report. A nonzero exit means there is no finished review. Inspect
 `run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
 of the report, and a changed checkout prints a note. Neither fails the review.
 
-For Gemini or a native Grok review in T3, add `--delegate`. Send the prepared
-task through the host and run `peer-review --check <directory>` afterward
-to compare HEAD and Git status with the starting values.
+Use `--delegate` for Gemini or a native Grok review in T3. Claude and Codex
+default to the CLI and support delegation with a custom prompt.
+
+```sh
+peer-review claude --model "$model" --effort "$effort" --delegate --prompt review.md
+```
+
+Send the prepared `prompt.md` through the host and run
+`peer-review --check <directory>` afterward to compare HEAD and Git status
+with the starting values.
+
+### Track a review loop
+
+The skills supply the [reviewer order and budgets](configuration.md#change-a-skill-default).
+For example, from a GPT session with the shipped defaults, preview the
+selection with `peer-review select --self codex --defaults 'codex, claude, gemini'`.
+To use only named reviewers, replace both options with `--only claude gemini`.
+
+```sh
+peer-review start --self codex --defaults 'codex, claude, gemini' --base origin/main --budget 3 --extended 5
+```
+
+Run each pending reviewer as above. After inspecting their reports, record
+the results together. For example, if Claude finished and Gemini failed,
+`peer-review record --completed "$claude_dir" --failed gemini` lists Codex
+as pending for the same commit. Record its result before editing.
+
+After committing fixes, use `peer-review next` if another round is needed.
+`peer-review status` shows the commits, diff sizes and completed rounds by
+reviewer and model. The history is local to this checkout in
+`.scratch/<branch>/review-loops.json`. Add `--follow-up` to a later `start`
+to review from the last reviewed commit when it is still on the branch.

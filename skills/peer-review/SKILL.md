@@ -16,21 +16,28 @@ These rules apply to all reviewers. Include them in every custom prompt.
 
 ## Choose reviewers
 
-Use only the reviewers the user names. Otherwise pick from this ordered list:
-`{{defaults.reviewers}}` (`none` means an empty list). If the list is empty,
-report it and stop.
+For a standalone review run the following command. In a loop use the same
+selection arguments with `peer-review start` instead, then use its pending
+reviewers each round.
 
-Start the first two that are not your own provider. If one cannot run or
-fails, start the next in the list in its place, with your own provider last.
-Your own provider is `claude` for Claude, `codex` for GPT, `gemini` for Gemini
-and `grok` or `cursor-grok` for Grok.
+```sh
+peer-review select --self <provider> --defaults '{{defaults.reviewers}}'
+```
+
+Use `codex` for GPT, `claude` for Claude, `gemini` for Gemini and `grok` for
+either Grok tool. The command picks the first two reviewers from other
+providers. Your own provider comes last for replacements. With an empty
+list (`none`) or no eligible reviewer, report that and stop.
+
+When the user names reviewers, replace both selection arguments with
+`--only <reviewer> ...`. Those reviewers have no replacements.
 
 Use the user's model and effort when specified. Otherwise use these defaults.
 
 | Reviewer | Model | Effort | How to run |
 | --- | --- | --- | --- |
-| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI, including in T3 |
-| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI, including in T3 |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI by default |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI by default |
 | `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI with a custom prompt |
 | `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
 | `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity with a custom prompt |
@@ -62,10 +69,17 @@ missing decisions. For evidence checks use the caller's verdict format.
 Add `--delegate` to prepare a task without starting a CLI. The first output
 line is the review directory. Send the contents of its `prompt.md` unchanged.
 
+For Claude and Codex, use `--delegate --prompt <file>` or `--delegate --prompt -`
+when the user requests delegation or the host requires it. Use a fresh
+reviewer with the selected model and effort.
+
 In T3 confirm the selected provider, model and effort in
-`orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
+`orchestrator_capabilities`. Follow the host's rules for native agents.
+When using `delegate_task`, pass `mode: "async"` and
 the selected model in `target`.
 
+- **Claude** uses `providerInstanceId: "claudeAgent"` and `options: {effort: <effort>}`.
+- **Codex** uses `providerInstanceId: "codex"` and `options: {reasoningEffort: <effort>}`.
 - **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
   Omit `role` so the slash command stays first. Fall back to the CLI only if
   the host permits it. Use a CLI prompt for commits and non-default bases.
@@ -93,6 +107,11 @@ A finished report is a completed review. Use its findings even if the script
 lists blocked actions or says the Git state changed. Mention those notes as
 gaps if they affect the findings. A review failed only if it produced no
 report, stopped partway or never inspected the target.
+
+In a standalone review, rerun `select` with the same arguments plus
+`--failed <reviewer> ...` listing all failures in order, including unavailable
+reviewers. Start only new names. In a loop, return the completed review
+directories and failed names to the main agent for `peer-review record`.
 
 Report the target, reviewers, replacements, models, effort and gaps. In a loop return the
 findings to the main agent for assessment. For standalone reviews verify

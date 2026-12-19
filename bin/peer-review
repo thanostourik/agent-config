@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,9 @@ import re
 import subprocess
 import sys
 import tempfile
+
+
+PROVIDERS = ("codex", "claude", "grok", "cursor-grok", "gemini")
 
 
 def git(*args):
@@ -21,7 +25,7 @@ def snapshot():
 def report_git_changes(directory):
     before = json.loads((directory / "before.json").read_text())
     after = snapshot()
-    if before != after:
+    if any(before[key] != value for key, value in after.items()):
         (directory / "after.json").write_text(json.dumps(after, indent=2))
         print(f"Git state changed during the review. Compare before.json and after.json in {directory}")
 
@@ -166,12 +170,190 @@ def read_result(directory, exit_message):
     (directory / "report.md").write_text(report)
 
 
+def ensure_ignored(path):
+    if subprocess.run(["git", "check-ignore", "-q", path]).returncode == 0:
+        return
+    try:
+        with Path(".scratch/.gitignore").open("x") as ignore:
+            ignore.write("*\n")
+    except FileExistsError:
+        pass
+    if subprocess.run(["git", "check-ignore", "-q", path]).returncode:
+        sys.exit(f"Review files would be visible to Git: {path}")
+
+
+def reviewers(args):
+    if args.only:
+        return list(dict.fromkeys(args.only)), []
+    if not args.self:
+        sys.exit("Pass --self with the default reviewers.")
+    names = dict.fromkeys(name.strip() for name in args.defaults.split(","))
+    if args.defaults == "none" or not all(names):
+        sys.exit("No reviewers configured.")
+    if unknown := names.keys() - set(PROVIDERS):
+        sys.exit(f"Unsupported reviewers: {', '.join(sorted(unknown))}")
+    own = {"grok", "cursor-grok"} if args.self in ("grok", "cursor-grok") else {args.self}
+    others = [name for name in names if name not in own]
+    if not others:
+        sys.exit("No configured reviewer outside the current provider.")
+    return others[:2], others[2:] + [name for name in names if name in own]
+
+
+def replace_failed(active, reserves, failed):
+    for name in failed:
+        if name not in active:
+            sys.exit(f"{name} is not an active reviewer.")
+        index = active.index(name)
+        active.pop(index)
+        if reserves:
+            active.insert(index, reserves.pop(0))
+
+
+def diff_size(base):
+    return git("diff", "--shortstat", f"{resolve(base)}...HEAD").strip() or "no changes"
+
+
+def last_reviewed(rounds):
+    return next((r["head"] for r in reversed(rounds) if r["completed"]), None)
+
+
+def start_loop(args, loops):
+    active, reserves = reviewers(args)
+    base = args.base
+    if args.follow_up:
+        last = last_reviewed(loops[-1]["rounds"]) if loops else None
+        if last and subprocess.run(["git", "merge-base", "--is-ancestor", last, "HEAD"]).returncode == 0:
+            base = last
+        else:
+            print("No previous reviewed commit on this branch. Reviewing the whole branch.")
+    loops.append(dict(base=base, before=diff_size(base), active=active, reserves=reserves,
+                      budget=args.budget, extended=args.extended or args.budget, rounds=[]))
+
+
+def record(args, loops):
+    loop = loops[-1]
+    recorded = {info["directory"] for previous in loops for r in previous["rounds"]
+                for info in r["completed"].values()}
+    current = loop["rounds"][-1]
+    completed = current["completed"]
+    for directory in args.completed:
+        review = json.loads((directory / "before.json").read_text())
+        if str(directory) in recorded:
+            sys.exit(f"Already counted this review: {directory}")
+        if "provider" not in review:
+            sys.exit(f"No reviewer details in {directory}. Start a fresh review.")
+        if not review.get("delegate") and not (directory / "report.md").read_text().strip():
+            sys.exit(f"Empty review in {directory}.")
+        name = review["provider"]
+        if review["repo"] != str(Path.cwd()) or review["head"] != current["head"]:
+            sys.exit(f"{directory} reviewed a different checkout or commit.")
+        if name not in loop["active"] or name in completed:
+            sys.exit(f"No pending review for {name}.")
+        completed[name] = dict(model=review["model"], effort=review["effort"], directory=str(directory))
+    if completed.keys() & set(args.failed):
+        sys.exit("A completed reviewer cannot also fail this round.")
+    replace_failed(loop["active"], loop["reserves"], args.failed)
+    current["failed"].extend(args.failed)
+    if args.extend:
+        loop["budget"] = max(loop["budget"], loop["extended"])
+
+
+def counts(loops):
+    totals = Counter((name, info["model"]) for loop in loops for r in loop["rounds"]
+                     for name, info in r["completed"].items())
+    return ", ".join(f"{name} ({model}) {n}" for (name, model), n in totals.items()) or "none"
+
+
+def coordination_args(command):
+    parser = argparse.ArgumentParser(prog=f"peer-review {command}")
+    if command in ("select", "start"):
+        group = parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--defaults", help="Configured reviewer order, comma separated, or none")
+        group.add_argument("--only", nargs="+", choices=PROVIDERS)
+        parser.add_argument("--self", choices=PROVIDERS)
+    if command in ("select", "record"):
+        parser.add_argument("--failed", nargs="+", default=[])
+    if command == "start":
+        parser.add_argument("--base", required=True)
+        parser.add_argument("--follow-up", action="store_true")
+        parser.add_argument("--budget", type=int, required=True)
+        parser.add_argument("--extended", type=int)
+    if command == "record":
+        parser.add_argument("--completed", type=Path, nargs="+", default=[])
+        parser.add_argument("--extend", action="store_true")
+    args = parser.parse_args(sys.argv[2:])
+    if command == "start" and (args.budget < 1 or (args.extended is not None and args.extended < 1)):
+        parser.error("budgets must be positive")
+    if command == "record":
+        args.completed = [path.resolve() for path in args.completed]
+    return args
+
+
+def coordinate(command):
+    args = coordination_args(command)
+    if command == "select":
+        active, reserves = reviewers(args)
+        replace_failed(active, reserves, args.failed)
+        print("Reviewers:", ", ".join(active) or "none")
+        return
+    os.chdir(git("rev-parse", "--show-toplevel"))
+    branch = git("branch", "--show-current")
+    if not branch:
+        sys.exit("Run the review loop on a branch.")
+    path = Path(".scratch") / branch / "review-loops.json"
+    loops = json.loads(path.read_text()) if path.exists() else []
+    if command == "start":
+        start_loop(args, loops)
+    if not loops:
+        sys.exit("No loop on this branch. Run peer-review start first.")
+    loop = loops[-1]
+    rounds = loop["rounds"]
+    if command == "record":
+        record(args, loops)
+    if command in ("start", "next"):
+        if rounds and (not loop["active"] or set(loop["active"]) != rounds[-1]["completed"].keys()):
+            sys.exit("The previous round has no completed review or still has pending reviewers.")
+        if len(rounds) >= loop["budget"]:
+            sys.exit("Review budget exhausted.")
+        rounds.append(dict(head=git("rev-parse", "HEAD"), completed={}, failed=[]))
+    if command != "status":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_ignored(path)
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as output:
+            json.dump(loops, output, indent=2)
+        os.replace(output.name, path)
+    show_loop(loops, command == "status")
+
+
+def show_loop(loops, details):
+    loop = loops[-1]
+    rounds = loop["rounds"]
+    current = rounds[-1]
+    print(f"Loop {len(loops)}, round {len(rounds)}/{loop['budget']}: {loop['base']}...{current['head']}")
+    print("Pending:", ", ".join(name for name in loop["active"] if name not in current["completed"]) or "none")
+    print("Active:", ", ".join(loop["active"]) or "none")
+    print("Completed this loop:", counts([loop]))
+    print("Completed on branch:", counts(loops))
+    if details:
+        for i, r in enumerate(rounds, 1):
+            print(f"Round {i} {r['head']}: completed {', '.join(r['completed']) or 'none'}, "
+                  f"failed {', '.join(r['failed']) or 'none'}")
+        print("Last reviewed:", last_reviewed(rounds) or "none")
+        print("HEAD:", git("rev-parse", "HEAD"))
+        print("Before:", loop["before"])
+        print("Now:", diff_size(loop["base"]))
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Run one read-only review from a Git checkout.")
-    parser.add_argument("provider", choices=["codex", "claude", "grok", "cursor-grok", "gemini"], nargs="?")
+    if len(sys.argv) > 1 and sys.argv[1] in ("select", "start", "record", "next", "status"):
+        return coordinate(sys.argv[1])
+    parser = argparse.ArgumentParser(description="Run one read-only review from a Git checkout.",
+                                     epilog="For selection and loops: peer-review {select,start,record,next,status} --help")
+    parser.add_argument("provider", choices=PROVIDERS, nargs="?")
     parser.add_argument("--model")
     parser.add_argument("--effort")
-    parser.add_argument("--delegate", action="store_true", help="Prepare a task for the caller to send")
+    parser.add_argument("--delegate", action="store_true",
+                        help="Prepare a Claude, Codex or Gemini prompt or a native Grok review")
     targets = parser.add_mutually_exclusive_group(required=True)
     targets.add_argument("--uncommitted", action="store_true")
     targets.add_argument("--base")
@@ -189,23 +371,22 @@ def main():
         parser.error("provide a reviewer, --model and --effort")
     if args.provider == "gemini" and not args.delegate:
         parser.error("Gemini requires --delegate")
-    if args.delegate and not (args.provider == "gemini" or (args.provider == "grok" and not args.prompt)):
-        parser.error("only Gemini and native Grok reviews support --delegate")
+    if args.delegate:
+        if args.provider in ("claude", "codex") and not args.prompt:
+            parser.error(f"{args.provider} requires --prompt with --delegate")
+        if args.provider == "cursor-grok":
+            parser.error("cursor-grok does not support --delegate")
+        if args.provider == "grok" and args.prompt:
+            parser.error("only native Grok reviews support --delegate")
 
     before = snapshot()
     target = task(args, before)
     scratch = Path.cwd() / ".scratch"
     scratch.mkdir(exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=args.provider + "-", dir=scratch))
-    probe = directory / "before.json"
-    if subprocess.run(["git", "check-ignore", "-q", probe]).returncode == 1:
-        try:
-            with (scratch / ".gitignore").open("x") as ignore:
-                ignore.write("*\n")
-        except FileExistsError:
-            if subprocess.run(["git", "check-ignore", "-q", probe]).returncode:
-                sys.exit("Existing .scratch/.gitignore leaves review files visible to Git.")
+    ensure_ignored(directory / "before.json")
     print(directory, flush=True)
+    before.update(provider=args.provider, model=args.model, effort=args.effort, delegate=args.delegate)
     (directory / "before.json").write_text(json.dumps(before, indent=2))
     if isinstance(target, str):
         (directory / "prompt.md").write_text(target)
