@@ -87,12 +87,15 @@ in the machine's queue, so they need no limit of their own. In T3 Code use `dele
 with `mode: "async"`. Otherwise use your tool's own background subagent: the agent type
 `verify-recorder` when your tool lists it. Give each the provider, model and effort chosen
 for this run: the session's, unless the user or the skill that sent you here chose others.
-When your tool will not start more subagents:
+Claude Code lists only the agents whose files were there when the session started. So when
+`.claude/agents/verify-recorder.md` exists but your session does not list `verify-recorder`,
+start every planner and recorder as a headless session, as the first point below says, in
+T3 Code too. When your tool will not start more subagents:
 
 - If your session runs commands without asking, start the rest as headless sessions of the
   chosen provider's CLI, in the background, from the repository root. Give each the short
   prompt, and send its output to `.cache/recorders/<area>.<n>.log`:
-  `claude -p "<short prompt>" --model <model> --permission-mode bypassPermissions` or
+  `claude -p "<short prompt>" --agent verify-recorder --model <model> --permission-mode bypassPermissions` or
   `codex exec -m <model> --full-auto "<short prompt>"`. Each is a process of its own, so run
   `verify room` before starting each one: it returns once the machine has room.
 - Otherwise start the next wave of queued planners or recorders as slots free up (batching
