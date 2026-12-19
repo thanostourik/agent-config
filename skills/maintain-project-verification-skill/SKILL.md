@@ -41,26 +41,28 @@ below from any directory. Never launch another batch from a worker.
    a blocked folder. It groups worktrees and duplicate clones by repository.
    A companion owns its recipes even when it covers several apps.
 2. Check active maintenance jobs and open upgrade PRs in each target before
-   starting. Use the target's own checkout and forge, or have the worker check
-   before editing. Link existing work and skip that repository. Preserve all
-   user work. For local-only repositories check local work and follow their
-   own delivery rules.
+   starting. Use the target's own checkout and forge. Link existing work
+   and skip that repository. Preserve all user work. For local-only
+   repositories check local work and follow their own delivery rules.
 3. Unless the user specifies otherwise, run up to two independent repositories
    at once. Serialize repositories sharing a device, port or service, or when
-   isolation is uncertain. Give one agent per repository the target, skill
-   folders and instructions below. In T3 Code use `delegate_task` with that
-   target's project id and `isolation: "worktree"` when available. Otherwise
-   use a native agent with an isolated checkout. Without delegation, do the
-   same work sequentially in separate clean checkouts.
+   isolation is uncertain. Start one worker per repository in an isolated
+   checkout of its latest default branch.
 
-   > Follow the target repository's instructions. Start on its latest default
-   > branch in an isolated checkout and branch before editing. If duplicate
-   > sibling clones confuse companion lookup, set the corresponding `APP_<NAME>`
-   > to the selected checkout for the run. Run steps 1–3 of
-   > this maintenance skill for every listed skill still present, passing each
-   > folder to the upgrade script. Use one pre-upgrade base. Run step 4 once
-   > for the repository. Never merge. Return the outcome, changes, checks,
-   > blocker if any and PR link if present.
+   Send the single-project invocation as the entire first prompt. Omit
+   `all`, folder names and prose. Never ask a worker to call the Skill tool
+   or follow the skill file by hand.
+
+   - In T3 Code use `t3_thread_launch` with the target's `projectId`, a
+     worktree and `message` set to exactly `$maintain-project-verification-skill`.
+     Local `delegate_task` cannot switch projects.
+   - Elsewhere use a native agent with `$maintain-project-verification-skill`
+     for Codex or `/maintain-project-verification-skill` for other tools.
+
+   If a worker asks which skills to upgrade, select every discovered folder
+   still present in that checkout. Pass along user decisions only to the
+   workers they concern. If the host cannot send the invocation in the
+   right checkout, do the work sequentially in separate clean checkouts.
 
 4. Continue past failures. Collect decisions the workers need together. Wait
    for all results and give the search scope and one line per repository with
@@ -70,14 +72,22 @@ below from any directory. Never launch another batch from a worker.
 
 ## 1. Run the upgrade
 
-From the repository root, on a branch as the repo's conventions say, save the current
-commit as the comparison base and run:
+Follow the repository's branching conventions. Save the current commit as
+the comparison base. Never merge. If duplicate sibling clones confuse
+companion lookup, set the corresponding `APP_<NAME>` to the selected checkout
+for the run.
+
+With several `verify-*` skills, ask which to upgrade. Run steps 1–3 for each
+selected folder, passing its path to the script. Use one comparison base
+and run step 4 once for the repository.
+
+From the repository root, run:
 
 ```bash
 <generator>/references/upgrade
 ```
 
-Outside batch mode, with several `verify-*` skills, ask which one and pass its folder. The script:
+The script:
 
 - copies the shipped files;
 - converts Markdown recipes into `features/<feature>.sh` scripts;
