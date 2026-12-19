@@ -24,6 +24,14 @@ changes in the working tree if there are any.
 If the target is too big to report on clearly, such as a whole repository,
 propose a split into parts and ask which one to start with.
 
+Run the `depatch` executable beside this skill from the project root.
+Use the printed directory for all notes in this review.
+
+- For a branch, run `<skill>/depatch prepare --base <PR-base>`. Omit
+  `--base` without a PR. The helper finds the merge base with the selected ref.
+- For existing code, run `<skill>/depatch prepare --target <name> <paths>...`
+  with the files or folders that implement the target.
+
 ## 1. Spec
 
 Write what the target does today, as behaviours a user or caller can observe,
@@ -42,8 +50,8 @@ mechanism in the spec leaks today's design to the reviewer.
 Mark behaviours that look accidental, such as a quirk callers may rely on, as
 open questions. Do not silently keep or drop them.
 
-Save the spec to `.scratch/depatch/<slug>/spec.md`, where `<slug>` is the branch
-name (for a branch) or target name (for existing code), with `/` replaced by `-`.
+Save the spec to `<directory>/spec.md`. Describe any external callers or
+dependencies there in terms of what they offer.
 
 ## 2. Blind review
 
@@ -51,8 +59,16 @@ A reviewer who never saw the target's code, its history, or this conversation
 designs the target from scratch, and then compares that design with the real
 code. You wrote or discussed the target, so you do not compare.
 
-Start one fresh subagent for this. In T3 Code use `delegate_task` with
-`mode: "async"`. Otherwise use the tool's own subagent. Use provider
+Run `<skill>/depatch brief <directory>`. For existing code, add
+`--related <paths>...` for callers and callees the reviewer may read during
+design. Omit it if there are none. Exclude anything that reveals the target.
+
+Send only the printed brief to one fresh subagent without conversation
+history. The brief tells it to save its design before running the helper's
+`compare` command for the target, history and local changes.
+
+In T3 Code use `delegate_task` with `mode: "async"` when the host permits
+it. Otherwise use the tool's own subagent. Use provider
 `{{defaults.provider}}`, model `{{defaults.model}}` and effort `{{defaults.effort}}`
 unless the user chose others. `inherit` means the current session's. When the user
 names only a provider, such as `depatch with claude`, use its model and effort below.
@@ -66,68 +82,14 @@ If that choice is unavailable, say so and ask before switching.
 | `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` |
 | `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` |
 
-Give the reviewer only:
-
-- the spec, with its open questions
-- the code around the target. For a branch, give the base commit. For existing
-  code, give the paths that call the target and the paths the target calls.
-  When that code is outside the repository, describe what it offers in a few
-  sentences.
-- where the target is for the second phase. Give the base and head commits of a
-  branch (plus uncommitted working-tree changes, if any), or the paths of
-  existing code.
-- the reviewer brief below, word for word, with the paths filled in
-
-It writes `design.md` in the spec's folder and changes nothing else. It starts
-no subagents of its own.
-
 Wait for the reviewer. Do not cancel it, and do not design or compare
 yourself when a subagent is available.
 
-If no subagent is available, write the design yourself from the spec alone
-before you look at the target's code again, then compare. Say in the verdict
-that the review is not blind. Say the same when the reviewer's list shows it
+If no subagent is available, save `design.md` yourself from the spec alone
+before you look at the target's code again, then follow the brief's comparison
+step. Say in the verdict that the review is not blind. Say the same when
+the reviewer's list shows it
 had read the target, or a text that describes how the target is built.
-
-### Reviewer brief
-
-**Phase 1 (design).** From the spec and the code around the target alone, design
-the target. Cover the modules or functions and their responsibilities, the data
-flow, the names, and a rough size in lines. Write this to `<design path>`. Until
-that file is written, do not read the target's files, installed copies of them,
-notes or reviews that quote them, the branch diff, or `git log`. For a branch,
-read surrounding code at `<base>` with `git show <base>:<path>` (or
-`git ls-tree` or `git grep ... <base>`), not from the working tree. For existing
-code, read only the listed callers and callees in the working tree. At the top
-of `design.md`, list everything you had read by then, including instructions
-your tool loaded by itself.
-
-**Phase 2 (compare).** Read the target's code and `git log -p` over the branch
-commits (plus `git diff` if there are uncommitted changes), or over the target's
-paths for existing code. Do not change `design.md`. Your report should cover:
-
-- every place where the real code is bigger, more tangled, or shaped
-  differently than the design. For each, give the file and line, what it is,
-  what the design does instead, and where it came from. That is the commits
-  that produced it, or "written this way from the start". Lines rewritten again
-  and again, reverts, and fixes of earlier fixes show where to look closer.
-- every place where the real code is better than the design
-- the rough size of the design against the real code, and what the design
-  drops
-
-Typical findings:
-
-- a flag or parameter that only one caller uses
-- a special case next to a general path that could cover it
-- a wrapper around code written for the same target
-- two ways of doing one thing, from an old and a new direction
-- leftovers of an abandoned direction, such as dead code, unused config, or
-  fields written but never read
-- data converted to another shape and back
-- names that tell history, such as `new`, `v2`, `legacy`, or `fallback`
-- tests that pin intermediate behaviour instead of the spec
-- code that is more complicated than the spec needs, even when it was written
-  in one commit
 
 ## 3. Check
 
@@ -145,6 +107,9 @@ finding only when:
 When you drop any findings, write each dropped finding and its reason to
 `dropped.md` in the spec's folder. Liking today's code better is not a reason
 to drop a finding.
+
+Run `<skill>/depatch check <directory>`, adding `--dropped` when you dropped
+findings. Resolve any missing or empty notes before reporting.
 
 ## Report
 

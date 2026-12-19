@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+import argparse
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+
+HELPER = Path(__file__).resolve()
+REVIEWS = Path(".scratch/depatch")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+
+def project_path(name):
+    path = Path(name).resolve(strict=True)
+    if not path.is_relative_to(Path.cwd()) or path == Path.cwd():
+        sys.exit(f"Expected a path inside the project: {name}")
+    relative = path.relative_to(Path.cwd())
+    if relative.parts[0] in (".scratch", ".git"):
+        sys.exit(f"Not a project path: {name}")
+    return relative
+
+
+def review_folder(name):
+    slug = re.sub(r"[^\w.-]+", "-", name).strip(".-")
+    if not slug:
+        sys.exit("Provide a target name containing letters or numbers.")
+    if REVIEWS.parent.is_symlink() or REVIEWS.is_symlink():
+        sys.exit("Expected a local .scratch/depatch directory.")
+    REVIEWS.mkdir(parents=True, exist_ok=True)
+    folder = REVIEWS / slug
+    try:
+        folder.mkdir()
+    except FileExistsError:
+        folder = Path(tempfile.mkdtemp(dir=REVIEWS, prefix=slug + "-"))
+    if subprocess.run(["git", "check-ignore", "-q", folder]).returncode == 0:
+        return folder
+    try:
+        with (REVIEWS.parent / ".gitignore").open("x") as ignore:
+            ignore.write("*\n")
+    except FileExistsError:
+        sys.exit(f"Existing .scratch/.gitignore leaves review notes visible to Git: {folder}")
+    return folder
+
+
+def prepare(args, head):
+    paths = [str(project_path(p)) for p in args.paths]
+    base = None
+    name = args.target
+    if not paths:
+        name = git("branch", "--show-current") or head[:12]
+        ref = git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
+        base = git("merge-base", ref, head)
+    folder = review_folder(name)
+    (folder / "target.json").write_text(json.dumps(dict(base=base, head=head, paths=paths), indent=2))
+    print(folder.resolve())
+
+
+def require(folder, *names):
+    for name in names:
+        path = folder / name
+        if not path.is_file() or not path.read_text().strip():
+            sys.exit(f"Missing or empty: {path}")
+
+
+def brief(folder, target, related):
+    require(folder, "spec.md")
+    if target["base"]:
+        if related:
+            sys.exit("Branch reviews use surrounding code at the base commit.")
+        base = target["base"]
+        context = (f"Read surrounding code only at the base commit {base} with "
+                   f"`git show {base}:<path>`, `git ls-tree` or `git grep` at that commit.")
+    else:
+        paths = [project_path(p) for p in related]
+        for path in paths:
+            if any(path.is_relative_to(p) or Path(p).is_relative_to(path) for p in target["paths"]):
+                sys.exit(f"Surrounding code overlaps the target: {path}")
+        context = "Use the spec alone. Read no project files during design."
+        if paths:
+            context = "During design, read only the spec and " + ", ".join(f"`{p}`" for p in paths) + "."
+    template = HELPER.with_name("reviewer.md").read_text()
+    print(template.format(root=Path.cwd(), folder=folder, context=context,
+                          compare=shlex.join([str(HELPER), "compare", str(folder)])), end="")
+
+
+def compare(folder, target):
+    require(folder, "design.md")
+    base, head, paths = target["base"], target["head"], target["paths"]
+    revisions = f"{base}..{head}" if base else head
+    scope = ["--", *paths]
+    print("Target:", ", ".join(paths) or revisions)
+    print(git("--literal-pathspecs", "log", "--oneline", revisions, *scope))
+    if base:
+        print(git("diff", "--stat", base, head))
+    print("Read the patches with", shlex.join(["git", "--literal-pathspecs", "log", "-p", revisions, *scope]))
+    changes = git("--literal-pathspecs", "status", "--short", "-uall", *scope)
+    if changes:
+        print(changes)
+        print(git("--literal-pathspecs", "diff", "--stat", head, *scope))
+        print("Read local changes with", shlex.join(["git", "--literal-pathspecs", "diff", head, *scope]))
+        if any(line.startswith("?? ") for line in changes.splitlines()):
+            print("Read untracked target files directly.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Prepare and check a blind depatch review.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("prepare")
+    mode = start.add_mutually_exclusive_group()
+    mode.add_argument("--base", default="origin/main")
+    mode.add_argument("--target", metavar="NAME")
+    start.add_argument("paths", nargs="*")
+    for action in ("brief", "compare", "check"):
+        command = commands.add_parser(action)
+        command.add_argument("folder", type=Path)
+        if action == "brief":
+            command.add_argument("--related", nargs="+", default=[])
+        if action == "check":
+            command.add_argument("--dropped", action="store_true")
+    args = parser.parse_args()
+    if git("rev-parse", "--show-prefix"):
+        parser.error("run from the project root")
+    head = git("rev-parse", "HEAD")
+    if args.command == "prepare":
+        if bool(args.target) != bool(args.paths):
+            parser.error("provide both --target NAME and its paths for an existing target")
+        return prepare(args, head)
+    folder = args.folder.resolve()
+    if folder.parent != REVIEWS.absolute():
+        parser.error("use the review directory printed by prepare in this checkout")
+    target = json.loads((folder / "target.json").read_text())
+    if head != target["head"]:
+        sys.exit("HEAD changed since preparation. Start a fresh review.")
+    if args.command == "brief":
+        return brief(folder, target, args.related)
+    if args.command == "compare":
+        return compare(folder, target)
+    names = ["spec.md", "design.md", "findings.md"]
+    if args.dropped or (folder / "dropped.md").exists():
+        names.append("dropped.md")
+    require(folder, *names)
+    for name in names:
+        print(folder / name)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Git exited with {error.returncode}.")
+    except (OSError, json.JSONDecodeError) as error:
+        sys.exit(str(error))
