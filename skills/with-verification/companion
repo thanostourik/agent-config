@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+stop() {
+  echo "companion: $*" >&2
+  exit 1
+}
+
+find_skill() {
+  local main apps name repo url file
+  shopt -s nullglob
+  local files=("$checkout"/.agents/skills/verify-*/SKILL.md)
+  if ((${#files[@]})); then
+    for file in "${files[@]}"; do printf 'local %s\n' "${file%/*}"; done
+    return
+  fi
+
+  main=$(git rev-parse --path-format=absolute --git-common-dir)
+  main=$(cd "$main/.." && pwd -P)
+  local urls=()
+  while read -r _ url; do
+    url=${url,,}
+    url=${url%/}
+    urls+=("${url%.git}")
+  done < <(git -C "$main" config --get-regexp '^remote\..*\.url$')
+
+  for apps in "${main%/*}"/*/.agents/skills/verify-*/apps; do
+    [[ -f "$apps" ]] || continue
+    while read -r name repo; do
+      [[ -n "$name" && -n "$repo" ]] || continue
+      repo=${repo,,}
+      for url in "${urls[@]}"; do
+        if [[ "$url" == *[/:]"${repo%.git}" ]]; then
+          printf 'companion %s %s\n' "$name" "${apps%/*}"
+          break
+        fi
+      done
+    done < "$apps"
+  done
+}
+
+check_app() {
+  [[ "$app" =~ ^[a-zA-Z0-9_-]+$ && -f "$skill/SKILL.md" ]] || stop "invalid app or skill: $app $skill"
+  awk -v app="$app" '$1 == app && NF == 2 { found=1 } END { exit !found }' "$skill/apps" ||
+    stop "$skill/apps does not list $app"
+}
+
+checkout=$(git rev-parse --show-toplevel)
+case ${1:-} in
+  find)
+    find_skill ;;
+  lock)
+    [[ $# == 3 ]] || stop "usage: companion lock <app> <skill>"
+    app=$2
+    skill=$(cd "$3" && pwd -P)
+    check_app
+    lock=$skill/.cache/with-verification.lock
+    mkdir -p "$skill/.cache"
+    if ! mkdir "$lock" 2>/dev/null; then
+      [[ -d "$lock" ]] || stop "cannot create $lock"
+      holder=$(cat "$lock/holder" 2>/dev/null || echo unknown)
+      stop "$lock is held by $holder. Remove it only when that run is gone."
+    fi
+    session=
+    trap 'rm -f -- "$lock/holder" "$session"; rmdir "$lock"' EXIT
+    printf '%s\n' "$checkout" > "$lock/holder"
+    session=$(mktemp "$lock/run.XXXXXXXX")
+    printf '%s\n' "$app" > "$session"
+    printf '%s\n' "$session"
+    trap - EXIT ;;
+  verify|unlock)
+    session=${2:-}
+    lock=${session%/*}
+    [[ "$lock" == */.cache/with-verification.lock && ${session##*/} == run.???????? && -f "$session" ]] ||
+      stop "invalid or expired session: $session"
+    [[ $(cat "$lock/holder") == "$checkout" ]] || stop "another checkout owns $lock"
+    if [[ $1 == unlock ]]; then
+      rm -- "$session"
+      rm -- "$lock/holder"
+      rmdir "$lock"
+      exit
+    fi
+    skill=${lock%/.cache/with-verification.lock}
+    app=$(cat "$session")
+    check_app
+    shift 2
+    app=${app//-/_}
+    export "APP_${app^^}=$checkout"
+    exec "$skill/bin/verify" "$@" ;;
+  *) stop "usage: companion find | lock <app> <skill> | verify <session> <args...> | unlock <session>" ;;
+esac

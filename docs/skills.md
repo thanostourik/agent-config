@@ -72,6 +72,11 @@ repositories with tracked verification skills, once per origin or shared Git
 directory. It prints one JSON record per repository or inaccessible folder and
 makes no changes.
 
+The `with-verification` skill's bundled `companion` helper finds local or
+[companion skills](verification.md#companion-qa-repository). Its `lock`,
+`verify` and `unlock` commands keep a companion run tied to the app checkout
+that started it.
+
 ## Scripts
 
 Sync installs the scripts in `bin/` to `~/.local/bin/`.
