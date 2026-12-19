@@ -25,9 +25,24 @@ Include PRs mentioned in the conversation even if unlinked. Check live PRs,
 issues, dependencies, reviews and CI. Treat work in other threads as context
 unless the user includes it. Leave other people's branches alone.
 
-Fetch the latest base and default branch in each repository. Check what
-actually reached the default branch, including squash merges and replacement
-PRs. A merge into an intermediate branch may still need a final merge.
+Use each open PR's actual base. For a thread branch without a PR, confirm
+its intended base first. Fetch the base, default branch and any published
+branch from origin. Check what actually reached the default branch, including
+squash merges and replacement PRs. A merge into an intermediate branch
+may still need a final merge.
+
+Run the `catch-up` executable beside this skill in each repository, once
+per branch or unmerged stack layer. Pass branch names without `origin/`.
+Omit `--branch` for the current branch.
+
+```sh
+<skill>/catch-up inspect --base <base> --branch <branch>
+```
+
+Keep each printed recheck command. The helper reads local and fetched
+refs. It reports worktree changes, commit counts and overlapping paths.
+Check who owns any unpublished work. Preserve dirty worktrees and
+unpublished user commits. Skip updates outside the user's scope.
 
 ## Decide before pushing
 
@@ -49,20 +64,22 @@ because `modernize` updates every unmerged layer.
 
 ## Refresh the work
 
-1. Use each open PR's actual base. For a thread branch without a PR, confirm
-   its intended base first. Preserve dirty worktrees and unpublished user
-   commits. Skip any update that would include work outside the user's scope.
-2. Record the base and head SHAs. Rehearse the rebase in a temporary detached
-   worktree with `git rebase --no-update-refs`, bottom up for a stack. Resolve
+1. Rehearse the inspected commits in a temporary detached worktree with
+   `git rebase --no-update-refs`, bottom up for a stack. Resolve
    only conflicts where both sides' intent is clear. Check `git range-diff`
    and run focused project verification on the result. If behavior changes,
    follow **Reconsider**. Stop before pushing if checks reveal a regression
-   or you can't verify the result. Remove your temporary worktree even on failure.
-3. Recheck the refs. Reassess if they moved. Use the `modernize` skill once
-   per branch or stack to rebase and push with lease protection. It pushes
-   immediately, so reproduce only the verified resolutions. Respect its
-   stop conditions. Confirm the published trees match the verified trees
-   and refresh CI and review status for the new heads.
+   or you can't verify the result. Record the output of
+   `git rev-parse 'HEAD^{tree}'` in each verified worktree. Remove the temporary
+   worktree even on failure.
+2. Immediately before updating, run each saved recheck command for the
+   branch or stack. This checks live refs on origin as well as local state.
+   Stop on failure and reassess. Use `modernize` once per branch or stack with
+   the inspected base and branch. It pushes immediately with lease protection,
+   so reproduce only the verified resolutions. Respect its stop conditions.
+3. Run `<skill>/catch-up published --branch <branch> <verified-tree>` for
+   each updated branch. Stop and report any failure. Refresh CI and review
+   status for the new heads.
 
 ## Brief the user
 
