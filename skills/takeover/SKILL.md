@@ -28,10 +28,21 @@ Read the title, description, commits, full diff, Jira issue and any plan the
 PR adds in `.plans/`. Without a Jira issue, write 3 to 5 checkable criteria
 from the PR description to `.scratch/<branch>/criteria.md`.
 
-Record the author's latest commit before changing the branch. Check out the
-PR branch. You may commit, push, rebase and force-push with
-`--force-with-lease` on this branch only. If it is behind its base, use
-`modernize`. A rebase alone needs no separate review round.
+Check out the PR branch at the author's latest commit. Before any edits or
+rebase, record the full head SHA from the PR. Run the `takeover` executable
+beside this skill from the project root. Make sure Git ignores `.scratch/`.
+Keep the log path with the review ledger. On resume, reuse the original log.
+
+```sh
+proof="$PWD/.scratch/$(git branch --show-current)/proof"
+mkdir -p "$proof"
+log=$(mktemp "$proof/takeover.XXXXXXXX")
+<skill>/takeover start <pr-head-sha> > "$log"
+```
+
+You may commit, push, rebase and force-push with `--force-with-lease` on
+this branch only. If it is behind its base, use `modernize`. A rebase
+alone needs no separate review round.
 
 Check related repositories named in the project's `AGENTS.md` for changes
 this PR depends on. Find matching PRs or missing work and check what still
@@ -59,17 +70,39 @@ Run `peer-review-loop` on the whole PR. In each loop, commit fixes separately
 and push them. Keep the loop reports for the PR update.
 
 If you changed code, run the PR's tests and the same live checks on the
-author's recorded commit and yours. Reuse proof only for the commit it
-covers. Compare results. Commit and push fixes for any regressions.
+author's recorded commit and yours. Use matching check names and separate
+proof files per commit in the original proof folder. From each clean
+checkout you verified, append the result to the same log. Reuse proof
+only for the commit it covers.
+
+```sh
+<skill>/takeover result <name> <pass|fail> <proof-file> >> "$log"
+```
+
+On the PR branch, pass the last commit reviewers inspected from the loop
+report or `peer-review status`. Omit `--compare` if you made no code changes.
+The helper uses the latest result per check and commit.
+
+```sh
+<skill>/takeover check --reviewed <sha> --compare < "$log"
+```
+
+Inspect the raw evidence even when the pass/fail results agree. Resolve
+missing or stale proof. Commit and push fixes for confirmed regressions.
 
 Run one follow-up `peer-review-loop` if you fixed a regression or the first
 loop ended with an unreviewed fix. If the follow-up changed code, compare
-again and push any regression fixes. Verify the final commit without
-starting another loop. Disclose fixes made after the last review.
+again and push any regression fixes. Verify and record any missing checks
+on the final commit without starting another loop. Disclose fixes made
+after the last review.
 
-Check for merge conflicts and required CI checks on the final commit.
-The PR is ready to merge when the intended behavior is verified, required
-checks pass and no unresolved finding, conflict or dependency blocks merging.
+Read the current PR head, mergeability and required CI status from the
+host. Repeat `check` with the latest reviewed SHA and
+`--pr <head-sha> <mergeability> <required-ci>`. Use `mergeable` only for
+confirmed mergeability, `passed` only when all required checks passed and
+`none` only when none are required. Unknown states block readiness.
+The PR is ready to merge only when these checks pass, the intended behavior
+is verified and no unresolved finding or dependency blocks merging.
 
 ## Update the PR
 

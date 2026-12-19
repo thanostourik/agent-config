@@ -16,7 +16,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 | `file-pr` | Opens a PR, or updates the existing one, with a title and description that match the branch. |
 | [`catch-up`](../skills/catch-up/SKILL.md) | *Manual.* Recaps a thread and recommends the next step. Verifies safe rebases before pushing with `modernize`. Pauses for design decisions and asks before dropping obsolete work. Say "report only" to skip updates. |
 | `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. Also handles stacked PR branches with `gh stack`. |
-| `takeover` | Takes over a colleague's PR and works on it until it is ready for you to merge. It never merges. |
+| [`takeover`](../skills/takeover/SKILL.md) | Takes over a colleague's PR until it is ready for you to merge. Its [read-only helper](../skills/takeover/takeover) compares evidence by commit, lists commits since review and checks the final head, mergeability and required CI status supplied by the agent. It never merges. |
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
 | `squash-merge-pr` | *Manual.* Squash-merges all open PRs of the thread, in the right order and in every repository, or only the PRs you name. When a PR's base moved, it first rebases the PR with `modernize`, resolves conflicts, and waits for the checks. It deletes the merged branches, and once no PR of the thread is open, its worktrees too. |
 
