@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-optional-locks", *args], text=True).rstrip("\n")
+
+
+def digest(path):
+    if not path.is_file() or not path.stat().st_size:
+        sys.exit(f"Missing or empty proof: {path}")
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def read_results(branch, head, compare):
+    start = json.loads(sys.stdin.readline())
+    if start["branch"] != branch:
+        sys.exit("This evidence belongs to a different branch.")
+    author = start["author"]
+    print("Author:", author)
+    print("Current:", head)
+    results = {}
+    for line in sys.stdin:
+        entry = json.loads(line)
+        results.setdefault(entry["commit"], {})[entry["name"]] = entry
+    owners = {}
+    for commit, checks in results.items():
+        for entry in checks.values():
+            path = Path(entry["proof"]).resolve()
+            if owners.setdefault(path, commit) != commit:
+                sys.exit(f"Proof reused across commits: {path}")
+    required = [author, head] if compare else [head]
+    for commit in required:
+        if commit not in results:
+            sys.exit(f"No results recorded for {commit}.")
+        for entry in results[commit].values():
+            path = Path(entry["proof"])
+            if entry["result"] not in ("pass", "fail"):
+                sys.exit(f"Invalid result for {entry['name']}.")
+            if digest(path) != entry["sha256"]:
+                sys.exit(f"Proof changed since recording: {path}")
+    return results[author] if compare else {}, results[head]
+
+
+def check_results(before, after, compare):
+    problems = []
+    for name in sorted(before.keys() | after.keys()):
+        old = before.get(name, {}).get("result")
+        new = after.get(name, {}).get("result")
+        if compare:
+            print(f"{name}: {old or 'missing'} -> {new or 'missing'}")
+        else:
+            print(f"{name}: {new}")
+        if compare and (not old or not new):
+            problems.append(f"Missing comparison for {name}.")
+        elif new == "fail" and old != "fail":
+            problems.append(f"Investigate failing check: {name}.")
+    return problems
+
+
+def report_review(sha, head):
+    reviewed = git("rev-parse", "--verify", "--end-of-options", sha + "^{commit}")
+    if not reviewed.startswith(sha):
+        sys.exit("Pass the reviewed commit SHA, not a moving ref.")
+    print("Last reviewed:", reviewed)
+    if reviewed == head:
+        return
+    if git("merge-base", reviewed, head) != reviewed:
+        print("History changed since review. Check the review report before identifying later fixes.")
+        return
+    print("Commits after review:")
+    print(git("log", "--oneline", f"{reviewed}..{head}"))
+
+
+def check(args, branch, head):
+    report_review(args.reviewed, head)
+    try:
+        before, after = read_results(branch, head, args.compare)
+    except (KeyError, TypeError, json.JSONDecodeError):
+        sys.exit("Expected a takeover start record followed by check results on stdin.")
+    problems = check_results(before, after, args.compare)
+    if args.pr:
+        published, mergeability, ci = args.pr
+        if published != head:
+            problems.append("The PR head differs from the checked commit.")
+        if mergeability != "mergeable":
+            problems.append(f"Mergeability: {mergeability}.")
+        if ci not in ("passed", "none"):
+            problems.append(f"Required CI: {ci}.")
+    if problems:
+        sys.exit("\n".join(problems))
+    print("Evidence checked. Assess the results and remaining blockers before declaring readiness.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Track takeover evidence without modifying the checkout.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("start", help="Print the original PR head and branch")
+    start.add_argument("pr_head", help="Full head SHA from the PR")
+    result = commands.add_parser("result", help="Print one check result for the current checkout")
+    result.add_argument("name")
+    result.add_argument("result", choices=("pass", "fail"))
+    result.add_argument("proof", type=Path)
+    verify = commands.add_parser("check", help="Read the start and result records from stdin")
+    verify.add_argument("--reviewed", required=True, help="Last commit inspected by a reviewer")
+    verify.add_argument("--compare", action="store_true", help="Require matching checks on the author's commit")
+    verify.add_argument("--pr", nargs=3, metavar=("HEAD_SHA", "MERGEABILITY", "REQUIRED_CI"))
+    args = parser.parse_args()
+    head = git("rev-parse", "HEAD")
+    if git("status", "--porcelain", "-uall", "--ignore-submodules=none"):
+        sys.exit("Use a clean checkout so the evidence covers the exact commit.")
+    if args.command == "result":
+        path = args.proof.resolve()
+        print(json.dumps(dict(commit=head, name=args.name, result=args.result,
+                              proof=str(path), sha256=digest(path))))
+        return
+    branch = git("branch", "--show-current")
+    if not branch:
+        sys.exit("Run from the PR branch.")
+    if args.command == "start":
+        if args.pr_head != head:
+            sys.exit("Checkout does not match the author's PR head.")
+        print(json.dumps(dict(branch=branch, author=head)))
+        return
+    check(args, branch, head)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Git exited with {error.returncode}.")
+    except OSError as error:
+        sys.exit(str(error))
