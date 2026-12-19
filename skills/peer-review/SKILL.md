@@ -36,8 +36,8 @@ Use the user's model and effort when specified. Otherwise use these defaults.
 
 | Reviewer | Model | Effort | How to run |
 | --- | --- | --- | --- |
-| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI, including in T3 |
-| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI, including in T3 |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI by default |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI by default |
 | `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI with a custom prompt |
 | `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
 | `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity with a custom prompt |
@@ -69,10 +69,17 @@ missing decisions. For evidence checks use the caller's verdict format.
 Add `--delegate` to prepare a task without starting a CLI. The first output
 line is the review directory. Send the contents of its `prompt.md` unchanged.
 
+For Claude and Codex, use `--delegate --prompt <file>` or `--delegate --prompt -`
+when the user requests delegation or the host requires it. Use a fresh
+reviewer with the selected model and effort.
+
 In T3 confirm the selected provider, model and effort in
-`orchestrator_capabilities`. Use `delegate_task` with `mode: "async"` and
+`orchestrator_capabilities`. Follow the host's rules for native agents.
+When using `delegate_task`, pass `mode: "async"` and
 the selected model in `target`.
 
+- **Claude** uses `providerInstanceId: "claudeAgent"` and `options: {effort: <effort>}`.
+- **Codex** uses `providerInstanceId: "codex"` and `options: {reasoningEffort: <effort>}`.
 - **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
   Omit `role` so the slash command stays first. Fall back to the CLI only if
   the host permits it. Use a CLI prompt for commits and non-default bases.

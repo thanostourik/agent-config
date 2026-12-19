@@ -352,7 +352,8 @@ def main():
     parser.add_argument("provider", choices=PROVIDERS, nargs="?")
     parser.add_argument("--model")
     parser.add_argument("--effort")
-    parser.add_argument("--delegate", action="store_true", help="Prepare a task for the caller to send")
+    parser.add_argument("--delegate", action="store_true",
+                        help="Prepare a Claude, Codex or Gemini prompt or a native Grok review")
     targets = parser.add_mutually_exclusive_group(required=True)
     targets.add_argument("--uncommitted", action="store_true")
     targets.add_argument("--base")
@@ -370,8 +371,13 @@ def main():
         parser.error("provide a reviewer, --model and --effort")
     if args.provider == "gemini" and not args.delegate:
         parser.error("Gemini requires --delegate")
-    if args.delegate and not (args.provider == "gemini" or (args.provider == "grok" and not args.prompt)):
-        parser.error("only Gemini and native Grok reviews support --delegate")
+    if args.delegate:
+        if args.provider in ("claude", "codex") and not args.prompt:
+            parser.error(f"{args.provider} requires --prompt with --delegate")
+        if args.provider == "cursor-grok":
+            parser.error("cursor-grok does not support --delegate")
+        if args.provider == "grok" and args.prompt:
+            parser.error("only native Grok reviews support --delegate")
 
     before = snapshot()
     target = task(args, before)
