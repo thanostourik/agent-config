@@ -14,7 +14,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 | Skill | What it does |
 |---|---|
 | `file-pr` | Opens a PR, or updates the existing one, with a title and description that match the branch. |
-| [`catch-up`](../skills/catch-up/SKILL.md) | *Manual.* Recaps a thread and recommends the next step. Verifies safe rebases before pushing with `modernize`. Pauses for design decisions and asks before dropping obsolete work. Say "report only" to skip updates. |
+| [`catch-up`](../skills/catch-up/SKILL.md) | *Manual.* Recaps a thread and recommends the next step. Its [read-only helper](../skills/catch-up/catch-up) inspects worktrees, divergence and overlapping paths, rechecks refs before `modernize` pushes, and compares published trees with verified ones. Pauses for design decisions and asks before dropping obsolete work. Say "report only" to skip updates. |
 | `modernize` | Rebases a branch onto its base (by default the PR's base branch) and pushes it. Also handles stacked PR branches with `gh stack`. |
 | `takeover` | Takes over a colleague's PR and works on it until it is ready for you to merge. It never merges. |
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
