@@ -44,10 +44,12 @@ companion lock <app> "<skill>"
 If the lock fails, stop and report the error. Only the user may remove
 another run's lock after confirming that run is gone.
 
-Read `<skill>/SKILL.md` and follow it. The change to verify is this app
-checkout's diff against its base. For every `bin/verify` call, pass the
-same arguments through the helper from this checkout. It sets `APP_<NAME>`
-to this worktree. For example, run
+Read `<skill>/SKILL.md` and follow it for this checkout's diff against its
+base. In a companion, do any pre-edit feature selection now, after locking.
+Ask before changing recipes as described below.
+
+Run every `bin/verify` command through the helper from the app checkout.
+It sets `APP_<NAME>` to this checkout. For example, run
 
 ```sh
 companion verify "<session>" affected
