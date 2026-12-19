@@ -20,6 +20,14 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 | `tourik` | "Tourik mode": you are not watching, and the agent owns the work until the PR is ready. It never merges. |
 | `squash-merge-pr` | *Manual.* Squash-merges all open PRs of the thread, in the right order and in every repository, or only the PRs you name. When a PR's base moved, it first rebases the PR with `modernize`, resolves conflicts, and waits for the checks. It deletes the merged branches, and once no PR of the thread is open, its worktrees too. |
 
+The [file-pr helper](../skills/file-pr/file-pr) ships beside the skill.
+`context` shows the branch, base, commits, diff summary and completed
+review counts from the checkout's review loops. Pass `--stack` the JSON
+from `gh stack view --json` for a stacked branch. `check --title "$title"`
+reads the draft from stdin and checks the title, sections and attribution
+format. Both commands are read-only. See the [skill](../skills/file-pr/SKILL.md)
+for template and attribution options.
+
 ## Reviews
 
 | Skill | What it does |
