@@ -18,19 +18,10 @@ them.
 
 ## Subagents
 
-For this skill's planners, recorders and repairs, use
-provider `{{defaults.provider}}`, model `{{defaults.model}}` and effort
-`{{defaults.effort}}`. Each `inherit` keeps that setting from the current session.
-An explicit user choice wins. If the user switches providers, use the new
-provider's defaults for any model or effort they leave unspecified.
-
-Apply this choice even when following `FULL.md` during this run. Keep it
-out of project files. If the choice is unavailable, ask before switching.
-
-In T3 Code, resolve the provider instance, model and effort option with
-`orchestrator_capabilities` and pass them in `delegate_task`'s `target`.
-Omit `target` when inheriting all three settings. Elsewhere use a matching native
-subagent.
+Start planners, recorders and repairs with provider `{{defaults.provider}}`, model
+`{{defaults.model}}` and effort `{{defaults.effort}}`, unless the user chooses otherwise.
+`inherit` means the current session's. If that choice is unavailable, say so and ask
+before switching.
 
 ## Modes
 
@@ -94,11 +85,14 @@ anything. Ask whether to replace it (delete and generate again), upgrade it with
   apps                companion repo only
   reloads             the folders the dev command reloads by itself (step 3); empty when none
 .claude/skills/verify-<app>/SKILL.md   stub from <generator>/references/claude-stub.md
+.claude/agents/verify-recorder.md      copied from <generator>/agents/claude-code/verify-recorder.md, unchanged
 .claude/settings.json                  "Bash(sudo:*)" merged into permissions.deny
 ```
 
 `<app>` is a short lowercase name. Codex, Cursor, Grok and OpenCode read `.agents/skills/`.
 Claude Code reads only `.claude/skills/`, so the stub exists for it. Never use symlinks.
+`.claude/agents/verify-recorder.md` gives Claude Code's planners and recorders a small
+starting context. It is committed with the project, so everyone who works on it has it.
 
 `SKILL.md`, `FULL.md` and the files marked `unchanged` are the shipped files. An upgrade replaces
 them, so never edit them for the project. Everything project-specific goes into
@@ -435,8 +429,7 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 1. Copy the shipped files as the tree above shows, and write the Claude stub and
    `.gitignore`.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
-   recorder as described in [Launch a planner or recorder](references/full.md#launch-a-planner-or-recorder)
-   while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
+   `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
    `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
    listing scripts work, do steps 4.1 to 4.3 (`bin/areas`, `bin/brief --harvest`,
    `bin/brief --plan`, and launch all planners) right away: planners read only source, so
