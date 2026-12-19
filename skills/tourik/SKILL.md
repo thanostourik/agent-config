@@ -21,6 +21,9 @@ will resume the work automatically.
 
 ## Steps
 
+Run the `tourik` executable beside this skill from the project checkout.
+It only inspects the project and reports decisions for you to act on.
+
 1. **Intent.** Find what the change must do:
    - When the user gives a Jira ticket, read it.
    - Otherwise take it from the user's request, or from the plan this branch
@@ -31,8 +34,14 @@ will resume the work automatically.
    to `.scratch/<branch>/criteria.md`.
 2. **Implement** the smallest change that meets the intent.
 3. **Verify** as "How to verify" below says.
-4. **Review.** Run `peer-review-loop` on the PR. If it made fixes in two or
-   more rounds, run `depatch` once on the branch. Skip its closing question.
+4. **Review.** Run `peer-review-loop` on the PR. After the first loop only,
+   pass the round number of each fix from that loop's ledger to
+   `<skill>/tourik depatch <rounds...>`. Pass `none` for no fixes.
+   For example, `1 1 3` means two rounds had fixes. Count neither reviewers
+   nor evidence checks.
+
+   If the helper says to run `depatch`, run it once on the branch. Skip
+   its closing question.
    - Apply recommendations that clearly simplify the code while preserving
      behavior, scope and the user's design decisions.
    - Leave debatable changes and trade-offs for the report. Do not stop to ask.
@@ -40,17 +49,25 @@ will resume the work automatically.
      verify the result. Do not repeat `depatch`.
 
    Update the PR with `file-pr` after the last review loop.
-5. **Ready gate.** All of this must hold on the latest commit:
-   - Every intended behavior has proof.
-   - If the PR has relevant CI checks, they have passed. Investigate failures,
-     fix those caused by this change and report unrelated failures separately.
-     If there are no relevant checks, move on.
-   - Every review finding is fixed, declined with a written reason, or
-     recorded as `out of scope` by `peer-review-loop`.
-   - The PR has no conflicts with its base. If it has, rebase with the
-     `modernize` skill and redo the proof the rebase could change.
+5. **Ready gate.** Check the final loop's proof and ledger. Use
+   `peer-review status` when available to confirm review completion.
+   Read the live PR head, mergeability and checks from the host.
 
-   Once those hold, follow the active instructions for marking the PR ready.
+   ```sh
+   <skill>/tourik check --verified <proof-sha> --findings <status> --pr <head-sha> <mergeability> <ci>
+   ```
+
+   - Pass the full commit SHA covered by proof for every intended behavior.
+   - Use `resolved` only when every finding is fixed, declined with a written
+     reason or recorded as out of scope. Otherwise use `open` or `unknown`.
+   - Use `mergeable` only when confirmed. For conflicts, rebase with
+     `modernize` and redo the proof the rebase could change.
+   - Use `passed` when all relevant checks passed, `none` when there are no
+     relevant checks. Investigate failures, fix those caused by this change
+     and report unrelated failures separately.
+
+   Resolve blockers and repeat the check before following the active
+   instructions for marking the PR ready.
 6. **Report:**
    - the PR link, and whether it is still a draft
    - the proof
@@ -62,10 +79,13 @@ will resume the work automatically.
 ## How to verify
 
 Run the project's relevant checks. If you can prove the change without
-launching the app, continue to review. Otherwise find out how to run it safely:
+launching the app, continue to review. Otherwise run
+`<skill>/tourik environment`. With multiple skills, use `--skill verify-<app>`
+for each applicable app. An explicit user choice wins.
 
-- **A `verify-<app>` skill** in `.agents/skills/` or `.claude/skills/`. Its
-  Isolation section says `Isolation level: full | shared | checks-only`.
+- **Verification skill.** Follow the printed skill and its isolation rules.
+  If the level is unclear, resolve it before launching. Never fall back to
+  another environment to bypass a restriction.
   - `full`: every run gets its own disposable environment. Start yours, even
     while other agents run theirs.
   - `shared`: verification uses resources others may be using. The skill's
