@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-optional-locks", *args], text=True).rstrip("\n")
+
+
+def isolation(folder):
+    levels = set()
+    for name in ("PROJECT.md", "SKILL.md"):
+        path = folder / name
+        if not path.is_file():
+            continue
+        for line in path.read_text().splitlines():
+            text = line.replace("`", "").replace("*", "").strip().lower()
+            label = re.match(r"(?:- )?isolation level:\s*(.*)", text)
+            if label:
+                level = re.match(
+                    r"(full|shared|checks-only)(?:$|[.:](?:\s|$)|\s+[-–—]\s+|\s+\()",
+                    label[1],
+                )
+                levels.add(level[1] if level else None)
+    if len(levels) != 1 or None in levels:
+        sys.exit(f"Check the isolation level in {folder} before launching. No stack fallback.")
+    return levels.pop()
+
+
+def environment(selected):
+    skills = {}
+    for parent in (".agents/skills", ".claude/skills"):
+        for path in sorted(Path(parent).glob("verify-*/SKILL.md")):
+            if path.is_file():
+                skills.setdefault(path.parent.name, path.parent)
+    if selected and selected not in skills:
+        sys.exit(f"No local verification skill named {selected}.")
+    if len(skills) > 1 and not selected:
+        sys.exit("Select the applicable skill with --skill: " + ", ".join(skills))
+    if skills:
+        folder = skills[selected] if selected else next(iter(skills.values()))
+        print("Verification skill:", folder / "SKILL.md")
+        print("Isolation level:", isolation(folder))
+        return
+    stack = Path("local-stack/stack")
+    if stack.is_file() and os.access(stack, os.X_OK):
+        print("Local stack:", stack)
+        return
+    sys.exit("No local verification skill or executable local-stack/stack. Do not launch the app.")
+
+
+def depatch(rounds):
+    if rounds == ["none"]:
+        rounds = []
+    if any(not re.fullmatch("[1-9][0-9]*", number) for number in rounds):
+        sys.exit("Give positive round numbers or none.")
+    count = len(set(rounds))
+    print("Rounds with fixes:", count)
+    print("Run depatch once." if count >= 2 else "Skip depatch.")
+
+
+def check(args):
+    branch = git("branch", "--show-current")
+    if not branch:
+        sys.exit("Run the check on the PR branch.")
+    head = git("rev-parse", "HEAD")
+    published, mergeability, ci = args.pr
+    folder = Path(".scratch") / branch
+    ledger = folder / "review-ledger.md"
+    proof = folder / "proof"
+    print(f"Branch: {branch} at {head}")
+    print(f"Proof: {proof} at {args.verified}")
+    print(f"Findings: {args.findings} ({ledger})")
+    print(f"PR: {published}, {mergeability}, relevant CI: {ci}")
+    blockers = []
+    if git("status", "--porcelain", "-uall", "--ignore-submodules=none"):
+        blockers.append("Check uncommitted changes before relying on the proof.")
+    if args.verified != head or not any(p.is_file() and p.stat().st_size for p in proof.rglob("*")):
+        blockers.append("Check proof for the latest commit.")
+    if args.findings != "resolved" or not ledger.is_file() or not ledger.read_text().strip():
+        blockers.append("Check the review ledger and resolve outstanding findings.")
+    if published != head:
+        blockers.append("The PR head differs from the local commit.")
+    if mergeability != "mergeable":
+        blockers.append("Mergeability is not confirmed.")
+    if ci not in ("passed", "none"):
+        blockers.append("Relevant CI has not passed.")
+    if blockers:
+        sys.exit("\n".join(blockers))
+    print("Readiness checks passed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Inspect tourik verification, review and readiness.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("environment", help="Find local verification options without launching anything")
+    setup.add_argument("--skill", help="Local verify-<app> name")
+    review = commands.add_parser("depatch", help="Count distinct rounds with fixes in the first loop")
+    review.add_argument("rounds", nargs="+", help="Round numbers with fixes, or none")
+    ready = commands.add_parser("check", help="Check the final commit against proof, review and live PR status")
+    ready.add_argument("--verified", required=True, help="Full commit SHA covered by the proof")
+    ready.add_argument("--findings", required=True, choices=["resolved", "open", "unknown"])
+    ready.add_argument("--pr", nargs=3, required=True, metavar=("HEAD_SHA", "MERGEABILITY", "RELEVANT_CI"))
+    args = parser.parse_args()
+    if args.command == "depatch":
+        return depatch(args.rounds)
+    os.chdir(git("rev-parse", "--show-toplevel"))
+    if args.command == "environment":
+        return environment(args.skill)
+    check(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Git exited with {error.returncode}.")
+    except OSError as error:
+        sys.exit(str(error))
