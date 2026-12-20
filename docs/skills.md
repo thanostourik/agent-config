@@ -109,6 +109,9 @@ and report. A nonzero exit means there is no finished review. Inspect
 `run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
 of the report, and a changed checkout prints a note. Neither fails the review.
 
-For Gemini or a native Grok review in T3, add `--delegate`. Send the prepared
-task through the host and run `peer-review --check <directory>` afterward
-to compare HEAD and Git status with the starting values.
+Use `--delegate` for Gemini or a native Grok review in T3. Claude and Codex
+use the CLI by default. To delegate either one on request, add
+`--delegate --prompt <file>` or pipe the prompt to `--delegate --prompt -`.
+Send the prepared `prompt.md` through the host and run
+`peer-review --check <directory>` afterward to compare HEAD and Git status
+with the starting values.
