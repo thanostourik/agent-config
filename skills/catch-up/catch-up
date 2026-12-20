@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+import argparse
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+
+def git(*args):
+    return os.fsdecode(subprocess.check_output(["git", "--no-optional-locks", *args])).rstrip("\n")
+
+
+def local_tips(base, branch):
+    refs = [f"refs/remotes/origin/{base}", f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"]
+    lines = git("for-each-ref", "--format=%(refname) %(objectname)", *refs)
+    commits = dict(line.split() for line in lines.splitlines())
+    for ref in refs[:2]:
+        if ref not in commits:
+            sys.exit(f"Missing ref: {ref}")
+    return [commits.get(ref, "none") for ref in refs]
+
+
+def remote_tips(*branches):
+    refs = [f"refs/heads/{branch}" for branch in branches]
+    lines = git("ls-remote", "--heads", "origin", *refs)
+    commits = {ref: sha for sha, ref in (line.split() for line in lines.splitlines())}
+    return [commits.get(ref, "none") for ref in refs]
+
+
+def dirty_worktrees(branch):
+    dirty = False
+    found = False
+    for record in git("worktree", "list", "--porcelain", "-z").split("\0\0"):
+        fields = record.split("\0")
+        if f"branch refs/heads/{branch}" not in fields:
+            continue
+        found = True
+        path = fields[0].removeprefix("worktree ")
+        changes = git("-C", path, "status", "--porcelain", "-uall", "--ignore-submodules=none")
+        print(f"Worktree {path}: {'dirty' if changes else 'clean'}")
+        if changes:
+            print(changes)
+            dirty = True
+    if not found:
+        print("Branch is not checked out.")
+    return dirty
+
+
+def changed_paths(start, end):
+    return set(git("diff", "--no-renames", "--name-only", "-z", start, end).split("\0")) - {""}
+
+
+def inspect(base, branch):
+    onto, head, published = local_tips(base, branch)
+    print(f"Base origin/{base}: {onto}")
+    print(f"Local {branch}: {head}")
+    print(f"Fetched origin/{branch}: {published}")
+    dirty_worktrees(branch)
+    behind, ahead = git("rev-list", "--left-right", "--count", f"{onto}...{head}").split()
+    print(f"Compared with origin/{base}: {ahead} ahead, {behind} behind")
+    if published == "none":
+        print(f"No fetched branch. {ahead} commits outside the base.")
+    else:
+        missing, local = git("rev-list", "--left-right", "--count", f"{published}...{head}").split()
+        print(f"Compared with origin/{branch}: {local} local-only, {missing} remote-only")
+    fork = git("merge-base", "--all", onto, head)
+    if "\n" in fork:
+        sys.exit("Multiple merge bases. Inspect the histories before proceeding.")
+    print("Merge base:", fork)
+    overlap = changed_paths(fork, onto) & changed_paths(fork, head)
+    print("Paths changed on both sides:", len(overlap))
+    for path in sorted(overlap):
+        print(shlex.quote(path))
+    command = [str(Path(__file__).resolve()), "recheck", "--base", base, "--branch", branch,
+               onto, head, published]
+    print("Recheck before updating:")
+    print(shlex.join(command))
+
+
+def recheck(base, branch, expected):
+    if dirty_worktrees(branch):
+        sys.exit("Uncommitted changes. Preserve this worktree.")
+    onto, _, published = expected
+    if remote_tips(base, branch) != [onto, published]:
+        sys.exit("Refs on origin changed. Fetch and inspect again.")
+    if local_tips(base, branch) != expected:
+        sys.exit("Local or fetched refs changed. Inspect again.")
+    print("Local and remote refs match the inspection.")
+
+
+def published_tree(branch, expected):
+    head, = remote_tips(branch)
+    if head == "none":
+        sys.exit(f"Branch is missing on origin: {branch}")
+    actual = git("rev-parse", "--verify", head + "^{tree}")
+    if actual != expected:
+        sys.exit(f"Published tree {actual} differs from the verified tree {expected}.")
+    print(f"Published commit {head} matches verified tree {actual}.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Inspect a branch and verify a refresh without changing Git state.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("inspect", "recheck", "published"):
+        command = commands.add_parser(name)
+        command.add_argument("--branch", help="Local branch name, defaults to the current branch")
+        if name != "published":
+            command.add_argument("--base", required=True, help="Base branch on origin, e.g. main")
+        if name == "recheck":
+            command.add_argument("tips", nargs=3, metavar=("BASE_SHA", "LOCAL_SHA", "REMOTE_SHA"))
+        if name == "published":
+            command.add_argument("tree", help="Verified tree ID from git rev-parse HEAD^{tree}")
+    args = parser.parse_args()
+    branch = args.branch or git("branch", "--show-current")
+    if not branch:
+        parser.error("pass --branch when HEAD is detached")
+    git("check-ref-format", f"refs/heads/{branch}")
+    if args.command == "published":
+        return published_tree(branch, args.tree)
+    git("check-ref-format", f"refs/heads/{args.base}")
+    if branch == args.base:
+        parser.error("the branch and its base must differ")
+    if args.command == "inspect":
+        return inspect(args.base, branch)
+    recheck(args.base, branch, args.tips)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"{shlex.join(error.cmd)} exited with {error.returncode}.")
+    except OSError as error:
+        sys.exit(str(error))
