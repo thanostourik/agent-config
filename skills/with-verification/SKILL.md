@@ -17,56 +17,50 @@ Drive nothing until the task has changed code.
 
 ## 1. Find the verify skill
 
-If this repository has `.agents/skills/verify-*/SKILL.md`, use that skill as
-its own instructions say and skip the rest of this file.
+Run this skill's bundled `companion` executable from the app checkout.
+Use its absolute path for every call.
 
-Otherwise look for a companion next to the main checkout. In a worktree, the
-main checkout is the original clone, not the worktree's own folder:
-
-```bash
-main=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd -P)
-mapfile -t urls < <(git -C "$main" config --get-regexp '^remote\..*\.url$' | awk '{ url = tolower($2); sub(/\/$/, "", url); sub(/\.git$/, "", url); print url }')
-for apps in "$(dirname "$main")"/*/.agents/skills/verify-*/apps; do
-  [[ -f "$apps" ]] || continue
-  while read -r name repo; do
-    [[ -n "$name" ]] || continue
-    repo=${repo,,} repo=${repo%.git}
-    for url in "${urls[@]}"; do
-      [[ "$url" == *[/:]"$repo" ]] && { echo "$name $(dirname "$apps")"; break; }
-    done
-  done < "$apps"
-done
+```sh
+companion find
 ```
 
-Each output line is an app name and its skill folder. With no line, or more
-than one, ask the user with your question tool which companion and app to
-use.
+- `local <skill>` means the project has its own skill. Follow the applicable
+  local skill and skip the rest of this file.
+- `companion <app> <skill>` names the app and its skill folder in a sibling
+  repository. The lookup works from a worktree too.
 
-Below, `<skill>` is that skill folder and `APP_<NAME>` is the app name in
-upper case with `-` as `_`, such as `APP_SHOP`.
+Only when there is no local skill and the companion lookup returns zero
+or multiple matches, ask which companion and app to use with the question
+tool. Honor an explicit choice.
 
 ## 2. Verify from the companion
 
-All checkouts of the app share the companion's `.cache/` and its branch, so
-two runs at once break each other. When the task's code is done, take the
-lock before anything else in the companion:
+Once the code is ready, lock the companion before working in it. Keep the
+printed path as `<session>` across commands.
 
-```bash
-mkdir -p <skill>/.cache && mkdir <skill>/.cache/with-verification.lock && git rev-parse --show-toplevel > <skill>/.cache/with-verification.lock/holder
+```sh
+companion lock <app> "<skill>"
 ```
 
-If `mkdir` fails, stop and tell the user which checkout `holder` names, and
-that they can delete `<skill>/.cache/with-verification.lock` when that run is
-gone. Delete the lock yourself as the last step, also when the run fails.
+If the lock fails, stop and report the error. Only the user may remove
+another run's lock after confirming that run is gone.
 
-Then read `<skill>/SKILL.md` and follow it. Its paths are relative to `<skill>`. The change
-to verify is this checkout's diff against its base.
+Read `<skill>/SKILL.md` and follow it for this checkout's diff against its
+base. Its paths are relative to `<skill>`.
+Ask before changing recipes as described below.
 
-Set `APP_<NAME>` to this checkout on every `bin/verify` call. Otherwise `bin/verify` builds
-and diffs the main checkout:
+Run every `bin/verify` command through the helper from the app checkout.
+It sets `APP_<NAME>` to this checkout. For example, run
 
-```bash
-APP_SHOP="$(git rev-parse --show-toplevel)" <skill>/bin/verify affected
+```sh
+companion verify "<session>" affected
+```
+
+Keep the lock through cleanup and any branch switch. Release it last,
+even after a failure.
+
+```sh
+companion unlock "<session>"
 ```
 
 ### Recipe changes
