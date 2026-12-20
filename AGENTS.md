@@ -46,6 +46,12 @@ Keep real Jira URLs and personal repository allowlists in the gitignored
 - Write short, concrete instructions. Say when a rule applies and what to do.
   Separate requirements from recommendations. State each rule once and link
   to longer explanations where needed.
+- Describe the problem and its solution without identifying the project that
+  inspired them. Keep developer-specific paths, unrelated repository names and
+  URLs, client and employer names, and internal infrastructure details out of
+  tracked files and commit messages. Use generic examples and placeholders
+  instead. Name tools and services when they are part of the functionality
+  being supported.
 - Register new skills, agents and hooks in `config.defaults.json`. Leave
   `mcp.jira.instances` and `allow.restricted` empty in the shipped file.
 - When writing a skill, make clear that an explicit user choice overrides
