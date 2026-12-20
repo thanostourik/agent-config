@@ -66,20 +66,16 @@ If that choice is unavailable, say so and ask before switching.
 | `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` |
 | `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` |
 
-Give the reviewer only:
+Save the comparison target in `target.md` beside the spec. For a branch,
+record the merge base and head commits and any uncommitted changes to
+include. For existing code, list the target paths.
 
-- the spec, with its open questions
-- the code around the target. For a branch, give the base commit. For existing
-  code, give the paths that call the target and the paths the target calls.
-  When that code is outside the repository, describe what it offers in a few
-  sentences.
-- where the target is for the second phase. Give the base and head commits of a
-  branch (plus uncommitted working-tree changes, if any), or the paths of
-  existing code.
-- the reviewer brief below, word for word, with the paths filled in
-
-It writes `design.md` in the spec's folder and changes nothing else. It starts
-no subagents of its own.
+Send only the [reviewer brief](reviewer.md) to the fresh reviewer, without
+conversation history. Fill in the repository root, the spec folder and
+the surrounding code the reviewer may read. For a branch, give the merge
+base commit. For existing code, list only callers and callees. Describe
+external dependencies by what they offer. Leave target details in
+`target.md` until the reviewer saves the design.
 
 Wait for the reviewer. Do not cancel it, and do not design or compare
 yourself when a subagent is available.
@@ -88,46 +84,6 @@ If no subagent is available, write the design yourself from the spec alone
 before you look at the target's code again, then compare. Say in the verdict
 that the review is not blind. Say the same when the reviewer's list shows it
 had read the target, or a text that describes how the target is built.
-
-### Reviewer brief
-
-**Phase 1 (design).** From the spec and the code around the target alone, design
-the target. Cover the modules or functions and their responsibilities, the data
-flow, the names, and a rough size in lines. Write this to `<design path>`. Until
-that file is written, do not read the target's files, installed copies of them,
-notes or reviews that quote them, the branch diff, or `git log`. For a branch,
-read surrounding code at `<base>` with `git show <base>:<path>` (or
-`git ls-tree` or `git grep ... <base>`), not from the working tree. For existing
-code, read only the listed callers and callees in the working tree. At the top
-of `design.md`, list everything you had read by then, including instructions
-your tool loaded by itself.
-
-**Phase 2 (compare).** Read the target's code and `git log -p` over the branch
-commits (plus `git diff` if there are uncommitted changes), or over the target's
-paths for existing code. Do not change `design.md`. Your report should cover:
-
-- every place where the real code is bigger, more tangled, or shaped
-  differently than the design. For each, give the file and line, what it is,
-  what the design does instead, and where it came from. That is the commits
-  that produced it, or "written this way from the start". Lines rewritten again
-  and again, reverts, and fixes of earlier fixes show where to look closer.
-- every place where the real code is better than the design
-- the rough size of the design against the real code, and what the design
-  drops
-
-Typical findings:
-
-- a flag or parameter that only one caller uses
-- a special case next to a general path that could cover it
-- a wrapper around code written for the same target
-- two ways of doing one thing, from an old and a new direction
-- leftovers of an abandoned direction, such as dead code, unused config, or
-  fields written but never read
-- data converted to another shape and back
-- names that tell history, such as `new`, `v2`, `legacy`, or `fallback`
-- tests that pin intermediate behaviour instead of the spec
-- code that is more complicated than the spec needs, even when it was written
-  in one commit
 
 ## 3. Check
 
