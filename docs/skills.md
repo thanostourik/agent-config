@@ -67,6 +67,12 @@ These install to Claude Code, Codex, Grok, Cursor, and Antigravity, not to OpenC
 | `maintain-project-verification-skill` | *Manual.* Upgrades the current project's verification skill. Use `all [folders...]` from anywhere to upgrade several projects. [Batch maintenance](verification.md#keep-up-with-this-repository) explains discovery and reporting. |
 | `with-verification` | Add "with verify" or "with verification" to any request. The agent finds the project's `verify-<app>` skill (or its companion QA repository) and runs it before calling the work done. |
 
+The generator and its `references/upgrade` script share
+`references/copy-files <skill folder> <core|playwright|maestro> ...`. Run it from
+the project root. `core` writes the shipped commands and instructions, the Claude
+stub and recorder, and the cache ignore rule. Each driver group copies only
+its executables. Project helpers, version files and recipes stay in place.
+
 The maintenance skill's bundled `discover [folders...]` helper lists local Git
 repositories with tracked verification skills, once per origin or shared Git
 directory. It prints one JSON record per repository or inaccessible folder and

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( $# < 2 )) || [[ -z ${1%/} ]]; then
+  echo "usage: copy-files <skill folder> <core|playwright|maestro> ..." >&2
+  exit 2
+fi
+
+generator=$(cd "$(dirname "$0")/.." && pwd)
+shipped=$generator/references
+skill=${1%/}
+shift
+
+copy_helpers() {
+  mkdir -p "$skill/bin"
+  local helper sources=() targets=()
+  for helper in "$@"; do
+    sources+=("$shipped/$helper")
+    targets+=("$skill/bin/$helper")
+  done
+  cp "${sources[@]}" "$skill/bin/"
+  chmod +x "${targets[@]}"
+}
+
+core=false
+for group in "$@"; do
+  case $group in
+    core)
+      core=true
+      copy_helpers verify lib.sh harvest areas reach detach brief finish
+      ;;
+    playwright) copy_helpers pw.sh pw-close ;;
+    maestro) copy_helpers maestro.sh ;;
+    *) echo "copy-files: unknown group: $group" >&2; exit 2 ;;
+  esac
+done
+$core || exit 0
+
+app=${skill##*/verify-}
+sed "s/<app>/$app/g" "$shipped/verify-skill.md" > "$skill/SKILL.md"
+sed "s/<app>/$app/g" "$shipped/full.md" > "$skill/FULL.md"
+cp "$shipped/recorders.md" "$skill/RECORDERS.md"
+description=$(sed -n 's/^description: //p' "$skill/SKILL.md")
+mkdir -p ".claude/skills/verify-$app"
+sed -e "s/<skill name>/verify-$app/g" -e "s|^description: .*|description: $description|" "$shipped/claude-stub.md" > ".claude/skills/verify-$app/SKILL.md"
+mkdir -p .claude/agents
+cp "$generator/agents/claude-code/verify-recorder.md" .claude/agents/verify-recorder.md
+grep -q -x '.cache/' "$skill/.gitignore" 2> /dev/null || echo '.cache/' >> "$skill/.gitignore"

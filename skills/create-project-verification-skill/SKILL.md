@@ -56,7 +56,8 @@ If `.agents/skills/verify-*` already exists and the mode is not `add`, stop befo
 anything. Ask whether to replace it (delete and generate again), upgrade it with
 `/maintain-project-verification-skill`, or add a surface to it.
 
-`<generator>` below is this skill's folder.
+`<generator>` below is this skill's folder. Run its `references/copy-files` commands
+from the repository root.
 
 ## What you write
 
@@ -97,6 +98,12 @@ starting context. It is committed with the project, so everyone who works on it 
 `SKILL.md`, `FULL.md` and the files marked `unchanged` are the shipped files. An upgrade replaces
 them, so never edit them for the project. Everything project-specific goes into
 `PROJECT.md`, the other `bin/` helpers and `features/`.
+
+When step 3 calls for copying the shipped files, run
+`<generator>/references/copy-files .agents/skills/verify-<app> core` for a new skill.
+It fills in the app name, installs the common helpers, Claude stub and recorder, and
+adds `.cache/` to the skill's `.gitignore`. Copy the optional drivers separately as
+described under Driver helpers. In `add` mode copy only the drivers the new surface needs.
 
 ## Companion repo
 
@@ -164,9 +171,8 @@ and port from `env.sh`, never `localhost:<default>`.
 ## 3. Write the environment and `PROJECT.md`
 
 At level `checks-only` the app cannot run, so there is no environment to write. Do only
-this, then go to step 6: write `PROJECT.md` with the focused checks, copy the shipped files
-as the tree above shows, and write the Claude stub and `.gitignore`. Write no environment
-scripts and no recipes, and launch nothing.
+this, then go to step 6: write `PROJECT.md` with the focused checks and copy the shipped
+files as described above. Write no environment scripts or recipes and launch nothing.
 
 At the other levels, write the scripts below into `bin/` and make each one executable.
 
@@ -299,8 +305,8 @@ its own for that account.
 
 For a web UI without its own harness:
 
-- Copy `pw.sh` and `pw-close` to `bin/` unchanged. The header of `pw.sh` says how to call
-  it.
+- Run `<generator>/references/copy-files .agents/skills/verify-<app> playwright`.
+  The header of `pw.sh` says how to call it.
 - Write into the skill's `pw-version` file a Playwright version whose browser build is
   installed (`ls ~/.cache/ms-playwright`). `pw.sh` installs that version under `.cache/` on
   first use.
@@ -323,9 +329,10 @@ saves the last response for `observe.sh`.
 
 For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
 
-- Copy `maestro.sh` to `bin/` unchanged, and write a Maestro version, such as `2.12.1`,
-  into the skill's `maestro-version` file. The header of `maestro.sh` says how to call it
-  and what it needs: Java 17 or newer, `socat` and unprivileged user namespaces.
+- Run `<generator>/references/copy-files .agents/skills/verify-<app> maestro`.
+  Write a Maestro version, such as `2.12.1`, into the skill's `maestro-version` file.
+  The header of `maestro.sh` says how to call it and what it needs: Java 17 or newer,
+  `socat` and unprivileged user namespaces.
   `doctor.sh` checks the three.
 - `launch.sh` starts an ADB server of the run's own (`adb -P <free port> server nodaemon`)
   and a headless emulator from an AVD under `.cache/`. Never use the default ADB server: it
@@ -426,8 +433,7 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 
 ### Bring it up
 
-1. Copy the shipped files as the tree above shows, and write the Claude stub and
-   `.gitignore`.
+1. Copy the shipped files as described above.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
    `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
    `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
