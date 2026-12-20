@@ -7,23 +7,14 @@ metadata:
 
 # File PR
 
-Before filing, check whether a PR for this branch already exists. If it does,
-push the new commits and update its description in place. Review the diff
-locally against the intended base branch (`origin/main` when that is the
-repository's default) to make sure its contents match the goal.
+Write the title and description from the final diff against the PR base.
 
-When the branch is a layer of a stack (`gh stack view --json` lists it), its
-base is the layer below. Open missing PRs with `gh stack submit --auto`, never
-with `gh pr create`: it opens them as drafts with the right bases and links
-them into the stack on GitHub. Then write each new PR's title and description
-with `gh pr edit`.
+## PR title
 
-PR titles usually become commit messages, so use the conventional commit-message
-format required by the active instructions, including the type and scope. When
-the work has an issue (from the branch name, the user, or Jira), end the title
-with its ID in parentheses: `type(scope): summary (ISSUE-123)`. Look at recently
-merged PRs and Git history for examples that follow those instructions. Prefer a
-concise, human-readable title that explains why the change matters:
+Use the active commit-message format. When the work has an issue (from
+the branch name, the user or Jira), end the title with its ID as in
+`type(scope): summary (ISSUE-123)`. Keep it short and explain why the
+change matters.
 
 Bad:
 > feat(server): negotiate permessage-deflate on the websocket
@@ -65,10 +56,10 @@ Action needed when they don't apply.
 changes, removes or relies on a flag for the feature. For a removal, say
 what changes for users. Distinguish a default from a verified live setting.
 
-**What changed** uses short bullets checked against the final diff. For
-visible changes, put screenshots from verification beside the behavior they
-show. Each should show something distinct. Prefer a short recording when a
-still image can't show the interaction. Let visuals replace prose.
+**What changed** uses short bullets. For visible changes, put screenshots
+from verification beside the behavior they show. Each should show something
+distinct. Prefer a short recording when a still image can't show the
+interaction. Let visuals replace prose.
 Collapse extra evidence in `<details>` if it interrupts the description.
 Use safe sample data and attachments or links reviewers can open. Never
 link to local proof files.
@@ -98,9 +89,9 @@ lines after the last section, each in its own paragraph:
 >
 > Filed by <model> through <harness>[ in <host>].
 
-Include `Reviewed by` only if a review loop ran on this branch. Use the loop
-reports to count how many rounds each reviewer completed across all loops.
-If only Claude reviews a follow-up, increase only Claude's count.
+Include `Reviewed by` only if a review loop ran on this branch. Use each
+reviewer's completed round counts from the loop reports, summed across
+all loops on this branch.
 
 For example, if Codex and Gemini each completed three rounds and Claude
 completed one follow-up round, write:
@@ -117,5 +108,3 @@ Use only known model information; if the exact model is unavailable, write
 are already there, and update the `Reviewed by` line after a new review loop.
 Never add a harness-supplied line such as "Generated with" or a Co-authored-by
 trailer.
-
-Return the PR link.

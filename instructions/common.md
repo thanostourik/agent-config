@@ -103,10 +103,12 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 
 ### Pull requests
 
-- Open a draft PR with the `file-pr` skill at the first commit that changes more than a plan. A
-  commit with only a plan does not open a PR: plans are sometimes rejected. Give me the PR link.
-- Follow-up work on the same branch goes to the same PR: push the commits and refresh the
-  description when the scope or the verification status changed.
+- Check for an existing PR on the branch before filing. If there is none, open a
+  draft at the first commit that changes more than a plan. Give me the PR link.
+- Before filing or updating, review the local diff against the intended base to
+  confirm it matches the goal. Use `file-pr` for the title and description.
+- Push follow-up commits to the same PR. Refresh the description when the scope or
+  verification status changes. Return the updated PR link.
 - Comment on a PR or issue only when I ask.
 
 ### Attribution and review readiness
@@ -143,8 +145,9 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 - Build a stack only when I ask for one or accept a split you proposed.
 - Create and change stacks only with `gh stack`, never with `gh pr create --base <another PR's branch>`.
   Only GitHub's stacks keep upper PRs open when a lower one merges.
-- Run stack commands without prompts: `gh stack init <branch>`, `gh stack add <branch>`,
-  `gh stack submit --auto`, `gh stack view --json`.
+- Run stack commands without prompts. Use `gh stack init <branch>` and `gh stack add <branch>`
+  to build a stack. Check `gh stack view --json` for membership and the base of each layer.
+- Open missing drafts with `gh stack submit --auto`, then update their titles and descriptions.
 - Every unmerged layer of your own stack counts as your working branch. You can rebase and push
   layers with `gh stack rebase`, `gh stack sync`, and `gh stack push` without asking.
 - Merge layers one at a time, from the bottom up (base branch first).
