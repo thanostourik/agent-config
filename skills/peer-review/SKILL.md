@@ -12,6 +12,7 @@ end with a report.
 These rules apply to all reviewers. Include them in every custom prompt.
 
 > Keep the review read-only. Report findings and evidence only to the caller.
+> Inspect code and existing evidence only. Send proposed checks to the caller.
 > Never start another `peer-review` or `peer-review-loop`.
 
 ## Choose reviewers
@@ -81,10 +82,16 @@ the selected model in `target`.
   a fresh native reviewer inside Antigravity with matching settings.
   Otherwise report Gemini unavailable.
 
-After each delegate finishes run `peer-review --check <directory>`.
+Save each completed delegate's report as `<directory>/report.md`.
+After every delegate stops, including failures, run `peer-review --check <directory>`
+for it. A missing or empty report releases the reservation and fails the check.
 Report unexpected changes and leave them alone.
 
 ## Coordinate and report
+
+If a task was interrupted, use `work-phase status` to check active owners.
+Run `work-phase recover` for dead local jobs. For delegates confirm termination
+before `peer-review --check <directory>`. The generated helper is in `bin/`.
 
 Start all selected reviewers in parallel. Run CLI jobs in resumable sessions
 without a time limit. Keep their IDs and follow completion notifications.
@@ -96,8 +103,7 @@ findings file it names. The CLI prints its directory first and saves
 `report.md` and `run.log` there. Never silently change reviewer, model,
 effort or permissions.
 
-A finished report is a completed review. Use its findings even if the script
-lists blocked actions or says the Git state changed. Mention those notes as
+A finished report is a completed review. Discard results if sources changed during review. Report blocked actions. Mention those notes as
 gaps if they affect the findings. A review failed only if it produced no
 report, stopped partway or never inspected the target.
 

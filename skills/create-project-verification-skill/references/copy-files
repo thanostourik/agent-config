@@ -27,7 +27,7 @@ for group in "$@"; do
   case $group in
     core)
       core=true
-      copy_helpers verify lib.sh harvest areas reach detach brief finish
+      copy_helpers verify work-phase lib.sh harvest areas reach detach brief finish
       ;;
     playwright) copy_helpers pw.sh pw-close ;;
     maestro) copy_helpers maestro.sh ;;

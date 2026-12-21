@@ -55,6 +55,7 @@
   },
   "hooks": {
     "guard-command": { "enabled": true },
+    "guard-phase": { "enabled": true },
     "guard-read": { "enabled": true }
   },
   "mcp": {

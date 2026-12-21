@@ -1,0 +1,6 @@
+{
+  "event": "before-edit",
+  "command": "$HOME/.local/bin/work-phase edit-hook",
+  "harness": "claude-code, codex, grok, opencode, gemini",
+  "timeout": 10
+}

@@ -77,6 +77,9 @@ base commit. For existing code, list only callers and callees. Describe
 external dependencies by what they offer. Leave target details in
 `target.md` until the reviewer saves the design.
 
+In managed analysis reserve the reviewer with `work-phase acquire delegate depatch`
+before dispatch. Run `work-phase release depatch` only after confirmed completion
+or a failed launch.
 Wait for the reviewer. Do not cancel it, and do not design or compare
 yourself when a subagent is available.
 

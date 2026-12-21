@@ -7,6 +7,13 @@ from .common import ROOT, SHARED, TOOLS, is_enabled, parse_harness
 # Neutral event name -> per tool (native event name, matcher). A shared hook is
 # {"event": ..., "command": ..., "timeout": seconds, "harness": "a, b"}.
 HOOK_EVENTS = {
+    "before-edit": {
+        "claude-code": ("PreToolUse", "Write|Edit|MultiEdit"),
+        "codex": ("PreToolUse", "apply_patch"),
+        "grok": ("PreToolUse", "Write|Edit|MultiEdit"),
+        "opencode": ("tool.execute.before", "edit|write|apply_patch"),
+        "gemini": ("PreToolUse", "edit_file|write_file"),
+    },
     "after-edit": {
         "claude-code": ("PostToolUse", "Write|Edit|MultiEdit"),
         "codex": ("PostToolUse", None),
@@ -39,7 +46,8 @@ def hook_harnesses(path, data):
     with_hooks = [name for name, destinations in TOOLS.items() if "hooks" in destinations]
     harness = data.get("harness")
     if harness is None:
-        return with_hooks
+        event = data.get("event")
+        return list(HOOK_EVENTS[event]) if isinstance(event, str) and event in HOOK_EVENTS else with_hooks
     if not isinstance(harness, str):
         raise ValueError(f'{path}: harness must be a string like "claude-code, cursor"')
     return parse_harness(path, harness, with_hooks)
@@ -60,6 +68,8 @@ def native_hook(path, data, tool):
     timeout = data.get("timeout")
     if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, int)):
         raise ValueError(f"{path}: timeout must be a whole number of seconds")
+    if tool not in HOOK_EVENTS[event]:
+        raise ValueError(f"{path}: {tool} does not support {event}")
     name, matcher = HOOK_EVENTS[event][tool]
     item = {"command": command}
     if timeout is not None:

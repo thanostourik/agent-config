@@ -76,6 +76,7 @@ from the repository root.
   bin/finish          copied from <generator>/references/finish, unchanged
   bin/detach          copied from <generator>/references/detach, unchanged
   bin/pw.sh bin/pw-close   copied from <generator>/references, unchanged, for a web UI; pw-version beside SKILL.md
+  bin/work-phase      copied with verify to guard active review and verification phases
   bin/maestro.sh      copied from <generator>/references, unchanged, for an Android app; maestro-version beside SKILL.md
   bin/launch.sh bin/cleanup.sh bin/doctor.sh bin/observe.sh bin/server-errors.sh
   bin/env.sh bin/after-feature.sh bin/start-<part>.sh   optional
@@ -353,7 +354,7 @@ For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
   points above give `launch.sh` and `doctor.sh` goes into `bin/start-phone.sh`, with the
   sign-in, and each phone feature carries `# needs: phone`. The run has one emulator, so each also
   carries the same `# shares: phone: <the state>` line and they take turns.
-- A recipe step puts its taps and checks into one flow, `maestro.sh flow <name> <<'EOF'`.
+- Batch adjacent actions and checks up to the next fixture change in one flow, `maestro.sh flow <name> <<'EOF'`.
   This avoids starting Maestro for each tap or check.
 - A session helper starts each feature. It stops the app, deletes the app's own data but
   not its login, and starts the app. React Native apps keep AsyncStorage in `databases`,
@@ -436,12 +437,9 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 1. Copy the shipped files as described above.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
    `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
-   `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
-   listing scripts work, do steps 4.1 to 4.3 (`bin/areas`, `bin/brief --harvest`,
-   `bin/brief --plan`, and launch all planners) right away: planners read only source, so
-   they finish in parallel while you write the rest of the environment and build the stack.
-3. Run `VERIFY_APP=build bin/verify up` in the background while finishing any remaining setup
-   work before the first recipe.
+   `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). Wait for
+   every setup edit to finish.
+3. Run `VERIFY_APP=build bin/verify up` and wait for it to finish.
 4. Run `bin/verify up` again, which keeps the production build. Time both calls.
 
 Generation uses the production build. A dev server holds far more memory, and with many
@@ -553,7 +551,8 @@ Every recipe waits on the environment in every run.
    copy, every drive runs its `# alone` features there instead. Then, when every planner
    has returned, start the recorders as the Recorders section of the copied `FULL.md`
    says: one per group, every group at once, the heaviest areas first.
-6. Read only their result files, as the Recorders section of `FULL.md` says.
+6. Wait for every recorder, collect their results and check the batch as
+   the Recorders section of `FULL.md` says.
 
 ## 5. Prove it
 

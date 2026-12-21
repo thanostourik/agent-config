@@ -29,18 +29,22 @@ will resume the work automatically.
    If the goal is ambiguous in a way that changes the result, ask. If the
    intent has no clear acceptance criteria, write 3 to 5 checkable criteria
    to `.scratch/<branch>/criteria.md`.
-2. **Implement** the smallest change that meets the intent.
-3. **Verify** as "How to verify" below says.
-4. **Review.** Run `peer-review-loop` on the PR. If it made fixes in two or
-   more rounds, run `depatch` once on the branch. Skip its closing question.
-   - Apply recommendations that clearly simplify the code while preserving
-     behavior, scope and the user's design decisions.
-   - Leave debatable changes and trade-offs for the report. Do not stop to ask.
-   - If you changed the code, run `peer-review-loop` again to review and
-     verify the result. Do not repeat `depatch`.
-
-   Update the PR with `file-pr` after the last review loop.
-5. **Ready gate.** All of this must hold on the latest commit:
+2. **Implement.** Run `work-phase start` in the app checkout. Follow the
+   phase commands in [peer-review-loop](../peer-review-loop/SKILL.md).
+   For bugs enter `work-phase focused`, reproduce, wait and return to
+   `work-phase edit`. Implement the smallest change.
+3. **Check the change.** Enter `work-phase focused` for focused checks using
+   "How to verify". Wait, enter `work-phase edit` and commit. Reserve regression for step 5.
+4. **Review.** Run one `peer-review-loop`. After two rounds with fixes,
+   before the next review, enter `work-phase analysis` and run `depatch`
+   once. Skip its closing question. Wait for the report. Apply clear
+   simplifications that preserve scope, behavior and user decisions in
+   the edit phase. Check and commit them before the next round. Skip
+   optional edits without a round left. Report trade-offs. Never restart
+   the round count.
+5. **Ready gate.** After review, follow "Verify the result" in
+   `peer-review-loop` once. Update the PR with `file-pr`. All of this
+   must hold on the latest commit:
    - Every intended behavior has proof.
    - If the PR has relevant CI checks, they have passed. Investigate failures,
      fix those caused by this change and report unrelated failures separately.
@@ -51,7 +55,7 @@ will resume the work automatically.
      `modernize` skill and redo the proof the rebase could change.
 
    Once those hold, follow the active instructions for marking the PR ready.
-6. **Report:**
+6. **Report.** After cleanup run `work-phase close`. Include
    - the PR link, and whether it is still a draft
    - the proof
    - decisions and assumptions that affected the result

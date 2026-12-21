@@ -34,6 +34,21 @@ stops and asks whether to replace it, upgrade it, or add a surface.
 After setup, the project has its own `verify-<app>` skill. Agents run it automatically
 before calling work done, or you can invoke it directly.
 
+### Review and verification order
+
+The outer workflow owns one final `verify affected` after review and
+simplification. Use `--dry` to see reasons, previous timings and reuse.
+Repeat `--include <feature>` to add choices to this run. Resolve new or
+uncertain coverage gaps first. An unchanged inherited gap is informational.
+The runner compares source, helper, recipe and runtime inputs with the saved
+pass and checks the evidence files before reuse.
+
+The installed `work-phase` command and the generated copy share the app
+worktree's ignored task record. See [the review loop](../skills/peer-review-loop/SKILL.md)
+for transitions and recovery. Supported edit hooks block writes during
+checks and review. Tools outside those hooks can still write files.
+The commands reject results when they detect source changes at completion.
+
 ### Verification modes
 
 - `/verify-<app>` (default): checks the current change. For a bug, the agent first runs
@@ -51,7 +66,7 @@ The skill drives the app through `bin/verify`:
 |---|---|
 | `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
-| `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus up to five recipes that directly test the changed functions (skipping any that already passed on the exact same code). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
+| `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus all recipes that directly test the changed functions (reusing only passes with matching inputs and evidence). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
 | `bin/verify --profile` | Ranks each feature’s latest measurement by active time. Each drive prints its five slowest features and saves a table under `.cache/profiles/`. |
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |

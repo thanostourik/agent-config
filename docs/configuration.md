@@ -231,7 +231,7 @@ Use `hooks/shared/<name>.json` to define a hook once for several tools.
 }
 ```
 
-- `event` and a nonempty `command` are required. The events are `after-edit`,
+- `event` and a nonempty `command` are required. The events are `before-edit` (except Cursor), `after-edit`,
   `before-command` and `before-read`. To support another event, add its
   mapping for each tool to `HOOK_EVENTS` in [hooks.py](../sync_lib/hooks.py).
 - Omit `harness` for all six tools or list the tool keys to include. Unknown

@@ -11,6 +11,14 @@ to the caller.
 
 ## Set up
 
+Run `work-phase start` in the app checkout. It resumes an open task.
+Keep one count across commits, callers, simplifications and follow-ups.
+Use `work-phase status` after interruption. Confirm delegates stopped and save
+completed reports before releasing them with `peer-review --check`. Use `work-phase recover` for
+dead local owners, then repeat interrupted work on stable inputs.
+Run external checks with `work-phase run COMMAND [ARG...]`. Generated
+`bin/verify` commands register themselves. Never wrap them twice.
+
 Review the branch against the PR base, or `origin/main` without a PR.
 Keep a ledger at `.scratch/<branch>/review-ledger.md`. Start a section
 for each loop with the target. For a follow-up, use the previous loop's last
@@ -20,7 +28,10 @@ diff size with `git diff --shortstat <base>...HEAD`.
 
 ## Run a round
 
-1. Commit your changes and record HEAD. Run [peer-review](../peer-review/SKILL.md)
+1. Finish all edits and checks and commit. From edit, enter
+   `work-phase focused` to freeze the commit. Run `work-phase review LIMIT`
+   with the applicable round limit below and record the printed round
+   and HEAD. Run [peer-review](../peer-review/SKILL.md)
    with the named reviewers or its defaults. In later rounds use all remaining
    active reviewers. Each round covers the full diff from the chosen base to
    the current HEAD.
@@ -30,8 +41,13 @@ diff size with `git diff --shortstat <base>...HEAD`.
    and requirements. Decide severity and whether the benefit justifies the
    change. Decline false positives and disproportionate changes with a reason.
    Record issues unrelated to the requested work as out of scope.
-4. Fix accepted issues. Exercise each behavior change with a focused check,
-   then commit. Record the finding, reviewers, severity, decision, reason
+4. For a reproduction enter `work-phase edit` then `work-phase focused`.
+   Wait for completion. Enter `work-phase edit`, batch accepted fixes,
+   then `work-phase focused` and exercise only their changed behaviors.
+   Wait, enter `work-phase edit` and commit. Return to `work-phase focused`.
+   Never overlap editing, checking or reviewing, including background jobs.
+   Let the caller perform any planned simplification before the next round.
+   Record the finding, reviewers, severity, decision, reason
    and commit in the ledger. Combine duplicates. Recheck recurring bugs and
    revisit declined findings if the relevant code or evidence changed.
 
@@ -61,11 +77,17 @@ reviewers actually inspected in the ledger.
 
 ## Verify the result
 
-Run the project's verification process on the final commit. Save screenshots,
+Under Tourik or takeover, return to the caller before this section.
+Only the outer caller performs this section after all loops. Standalone,
+do it yourself. Run `work-phase final "<review outcome>"`, then the
+project's final verification once. Inspect `verify affected --dry`
+before the live run if available. Wait for completion. Save screenshots,
 transcripts and command output with exit codes in
 `.scratch/<branch>/proof/`.
 
-Use peer-review's custom prompt with a fresh instance of the first active
+A successful live `verify affected` records the final result. For a project
+without that runner, use `work-phase run` for the final checks instead.
+Enter `work-phase evidence`. Use peer-review's custom prompt with a fresh instance of the first active
 reviewer. Give it only the original ticket or user request verbatim (or
 `.scratch/<branch>/criteria.md` if neither exists), raw evidence paths
 and this question:
@@ -73,8 +95,11 @@ and this question:
 > For each criterion, does the evidence show it working? Answer "shown",
 > "not shown" or "shows a bug" and cite the file.
 
-Gather missing proof and repeat the evidence check once. If you confirm a bug,
-fix it, run another round if budget remains and verify again.
+After a failed final check, missing proof or a confirmed bug, return through
+edit and focused before re-entering final. Later passes cannot clear a failure.
+Repeat the evidence check at most once. Review fixes if rounds remain.
+Resume final verification only for invalidated, new or unfinished checks.
+Clean up even on failure. Standalone, end with `work-phase close`.
 
 ## Report
 

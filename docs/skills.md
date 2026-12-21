@@ -113,11 +113,15 @@ Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of
 `--base <base>` for other targets. The command prints the review directory
 and report. A nonzero exit means there is no finished review. Inspect
 `run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
-of the report, and a changed checkout prints a note. Neither fails the review.
+of the report. Source changes during a review invalidate its result.
 
 Use `--delegate` for Gemini or a native Grok review in T3. Claude and Codex
 use the CLI by default. To delegate either one on request, add
 `--delegate --prompt <file>` or pipe the prompt to `--delegate --prompt -`.
-Send the prepared `prompt.md` through the host and run
-`peer-review --check <directory>` afterward to compare HEAD and Git status
-with the starting values.
+Send the prepared `prompt.md` through the host. Save the finished report in
+`<directory>/report.md`. Run `peer-review --check <directory>` when the delegate
+stops. This releases the reservation even when no report arrived.
+
+### Work phases
+
+`work-phase` coordinates [review and verification](verification.md#review-and-verification-order) in the current checkout.
