@@ -7,6 +7,13 @@ from .common import ROOT, SHARED, TOOLS, is_enabled, parse_harness
 # Neutral event name -> per tool (native event name, matcher). A shared hook is
 # {"event": ..., "command": ..., "timeout": seconds, "harness": "a, b"}.
 HOOK_EVENTS = {
+    "before-edit": {
+        "claude-code": ("PreToolUse", "Write|Edit|MultiEdit"),
+        "codex": ("PreToolUse", "apply_patch"),
+        "grok": ("PreToolUse", "Write|Edit|MultiEdit"),
+        "opencode": ("tool.execute.before", "edit|write|apply_patch"),
+        "gemini": ("PreToolUse", "edit_file|write_file"),
+    },
     "after-edit": {
         "claude-code": ("PostToolUse", "Write|Edit|MultiEdit"),
         "codex": ("PostToolUse", None),

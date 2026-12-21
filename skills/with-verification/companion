@@ -85,7 +85,7 @@ case ${1:-} in
     check_app
     shift 2
     app=${app//-/_}
-    export "APP_${app^^}=$checkout"
+    export VERIFY_TASK_ROOT="$checkout" "APP_${app^^}=$checkout"
     exec "$skill/bin/verify" "$@" ;;
   *) stop "usage: companion find | lock <app> <skill> | verify <session> <args...> | unlock <session>" ;;
 esac

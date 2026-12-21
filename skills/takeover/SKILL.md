@@ -55,17 +55,16 @@ Commit and push each part that changes the PR.
 
 ## Review and verify
 
-Run `peer-review-loop` on the whole PR. In each loop, commit fixes separately
+Run `peer-review-loop` on the whole PR. Own final verification across loops. In each loop, commit fixes separately
 and push them. Keep the loop reports for the PR update.
 
-If you changed code, run the PR's tests and the same live checks on the
+If you changed code, enter edit for checkout changes and focused for checks. Run the PR's tests and the same live checks on the
 author's recorded commit and yours. Reuse proof only for the commit it
 covers. Compare results. Commit and push fixes for any regressions.
 
-Run one follow-up `peer-review-loop` if you fixed a regression or the first
+Within the remaining rounds, run one follow-up `peer-review-loop` if you fixed a regression or the first
 loop ended with an unreviewed fix. If the follow-up changed code, compare
-again and push any regression fixes. Verify the final commit without
-starting another loop. Disclose fixes made after the last review.
+again and push any regression fixes. Perform "Verify the result" once, then `work-phase close`. Disclose fixes made after the last review.
 
 Check for merge conflicts and required CI checks on the final commit.
 The PR is ready to merge when the intended behavior is verified, required

@@ -1107,6 +1107,12 @@ drive() {
   for lane in "$run"/lane-failed-*; do
     [[ -f "$lane" ]] && echo "lane $(cat "$lane") did not start; its features ran on the main copy (see $cache/launch-$(cat "$lane").log)"
   done
+  fingerprint > "$run/end-files" || return 2
+  if ! cmp -s "$run/files" "$run/end-files"; then
+    echo "verify: sources changed during drive, discarding results" >&2
+    for feature in "$@"; do rm -f "$cache/passed/$feature"; done
+    return 2
+  fi
   local failed_shown=0
   for feature in "$@"; do
     rm -f "$cache/passed/$feature"
@@ -1244,13 +1250,32 @@ down_env() {
 cd "$root"
 mkdir -p "$cache"
 work=$(mktemp -d "$cache/work.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+phase() (
+  cd "${VERIFY_TASK_ROOT:-$root}" || exit 2
+  exec "$skill/bin/work-phase" "$@"
+)
+registered=""
+finish_drive() {
+  local result=$?
+  if [[ -n "$registered" ]] && ! phase release "$work"; then result=2; fi
+  rm -rf "$work"
+  exit "$result"
+}
+trap finish_drive EXIT
 export VERIFY_SKILL=$skill VERIFY_ROOT=$root VERIFY_KEEP_APP=""
 export_apps || exit 2
 not_passed=()
 command=${1:-}
 [[ $# -gt 0 ]] && shift
 
+case $command in
+  "" | -h | help | list | lint | uncovered | --profile | room | down) ;;
+  *)
+    if [[ $command != affected || " $* " != *" --dry "* ]]; then
+      phase acquire "$([[ $command == affected || $command == all ]] && echo "$command" || echo drive)" "$work" || exit 2
+      registered=yes
+    fi ;;
+esac
 case $command in
   up)
     up_env "$@" || exit ;;

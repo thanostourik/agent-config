@@ -12,6 +12,7 @@ end with a report.
 These rules apply to all reviewers. Include them in every custom prompt.
 
 > Keep the review read-only. Report findings and evidence only to the caller.
+> Inspect code and existing evidence only. Send proposed checks to the caller.
 > Never start another `peer-review` or `peer-review-loop`.
 
 ## Choose reviewers
@@ -96,8 +97,7 @@ findings file it names. The CLI prints its directory first and saves
 `report.md` and `run.log` there. Never silently change reviewer, model,
 effort or permissions.
 
-A finished report is a completed review. Use its findings even if the script
-lists blocked actions or says the Git state changed. Mention those notes as
+A finished report is a completed review. Discard results if sources changed during review. Report blocked actions. Mention those notes as
 gaps if they affect the findings. A review failed only if it produced no
 report, stopped partway or never inspected the target.
 

@@ -77,6 +77,7 @@ base commit. For existing code, list only callers and callees. Describe
 external dependencies by what they offer. Leave target details in
 `target.md` until the reviewer saves the design.
 
+When part of a managed review, stay in analysis until the report is complete.
 Wait for the reviewer. Do not cancel it, and do not design or compare
 yourself when a subagent is available.
 

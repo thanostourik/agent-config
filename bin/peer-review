@@ -166,6 +166,10 @@ def read_result(directory, exit_message):
     (directory / "report.md").write_text(report)
 
 
+def phase(*args):
+    subprocess.run([Path(__file__).with_name("work-phase"), *args], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run one read-only review from a Git checkout.")
     parser.add_argument("provider", choices=["codex", "claude", "grok", "cursor-grok", "gemini"], nargs="?")
@@ -184,6 +188,7 @@ def main():
     directory = args.check.resolve() if args.check else None
     os.chdir(git("rev-parse", "--show-toplevel"))
     if directory:
+        phase("release", directory)
         return report_git_changes(directory)
     if not args.provider or not args.model or not args.effort:
         parser.error("provide a reviewer, --model and --effort")
@@ -214,6 +219,7 @@ def main():
     (directory / "before.json").write_text(json.dumps(before, indent=2))
     if isinstance(target, str):
         (directory / "prompt.md").write_text(target)
+    phase("acquire", "delegate" if args.delegate else "review", directory)
     if args.delegate:
         print(target)
         return
@@ -221,6 +227,7 @@ def main():
         with (directory / "run.log").open("w", buffering=1) as log:
             run(args, target, directory, log)
     finally:
+        phase("release", directory)
         report_git_changes(directory)
     report = (directory / "report.md").read_text()
     if not report.strip():

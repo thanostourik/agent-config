@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def refuse(message):
+    print(f"work-phase: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def snapshot():
+    digest = hashlib.sha256(git("rev-parse", "HEAD"))
+    digest.update(git("diff", "--binary", "--no-ext-diff", "HEAD", "--", ".", ":(exclude).scratch"))
+    for name in git("ls-files", "-zo", "--exclude-standard", "--", ".", ":(exclude).scratch").split(b"\0"):
+        if name:
+            digest.update(name + b"\0")
+            digest.update(git("hash-object", "--", os.fsdecode(name)))
+    return digest.hexdigest()
+
+
+def alive(pid):
+    if not pid:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def change(state, command, args):
+    phase = state.get("phase")
+    active = state.setdefault("active", {})
+    if command == "status":
+        print(json.dumps(state))
+        return
+    if command == "release":
+        key, = args
+        job = active.pop(key, None)
+        if job and snapshot() != job["snapshot"]:
+            state.pop("candidate", None)
+            state["drift"] = True
+            return "source changed during " + job["kind"] + ". Discard the result and repeat on stable inputs."
+        return
+    if command == "recover":
+        for key in list(active):
+            if not alive(active[key]["pid"]):
+                del active[key]
+                state["drift"] = True
+        return
+    if command == "edit-hook":
+        if active or phase in ("review", "analysis", "final", "focused", "evidence"):
+            refuse("finish the current phase before editing")
+        return
+    if command == "acquire":
+        kind, key = args
+        review = kind in ("review", "delegate")
+        if phase and (phase in ("review", "analysis", "evidence")) != review:
+            refuse(f"{kind} unavailable during {phase}")
+        if phase and not review and phase not in ("focused", "final"):
+            refuse("enter focused verification first")
+        if phase and kind == "affected" and phase != "final":
+            refuse("only the final candidate can run affected")
+        if phase and kind == "all":
+            refuse("full-suite maintenance belongs outside the task")
+        if key in active or any((job["kind"] in ("review", "delegate")) != review
+                                or "affected" in (job["kind"], kind) for job in active.values()):
+            refuse(f"conflicting operation in progress: {', '.join(active)}")
+        current = snapshot()
+        if phase and (state.get("drift") or state.get("candidate") != current):
+            refuse("source changed, return to edit and repeat the check")
+        active[key] = dict(kind=kind, pid=None if kind == "delegate" else os.getppid(), snapshot=current)
+        return
+    if command == "start" and phase:
+        print(f"Resuming {phase}, round {state['round']}")
+        return
+    if active:
+        refuse(f"still running: {', '.join(active)}")
+    if command == "start":
+        state.update(phase="edit", round=0)
+        return
+    if not phase:
+        refuse("start a task first")
+    if command == "close":
+        state.clear()
+        return
+    if command == "edit":
+        state.pop("drift", None)
+        state.pop("candidate", None)
+    else:
+        if state.get("drift") or phase != "edit" and state["candidate"] != snapshot():
+            refuse("source changed, return to edit")
+        transitions = {"focused": ("edit",), "review": ("focused", "analysis", "review"),
+                       "analysis": ("focused", "review"), "final": ("review", "focused", "analysis"),
+                       "evidence": ("final",)}
+        if phase not in transitions.get(command, ()):
+            refuse(f"cannot enter {command} from {phase}")
+        if command == "review":
+            limit, = args
+            if state["round"] >= int(limit):
+                refuse("review limit reached")
+            state["round"] += 1
+            print(f"Review round {state['round']}")
+        if command == "final":
+            if not args or not args[0].strip():
+                refuse("record the review outcome first")
+            state["outcome"] = args[0]
+        state["candidate"] = snapshot()
+    state["phase"] = command
+
+
+def main():
+    if len(sys.argv) < 2:
+        refuse("use start, status, edit, focused, review LIMIT, analysis, final OUTCOME, evidence, recover or close")
+    command, *args = sys.argv[1:]
+    if command == "edit-hook":
+        data = json.load(sys.stdin)
+        if data.get("cwd"):
+            os.chdir(data["cwd"])
+        path = data.get("tool_input", {}).get("file_path")
+        if path and ".scratch" in Path(path).parts:
+            return
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if root.returncode:
+        if command == "edit-hook":
+            return
+        refuse("outside a checkout")
+    os.chdir(root.stdout.strip())
+    scratch = Path(".scratch")
+    record = scratch / "work-phase.json"
+    if command == "edit-hook" and not record.exists():
+        return
+    scratch.mkdir(exist_ok=True)
+    if subprocess.run(["git", "check-ignore", "-q", record]).returncode:
+        if not (scratch / ".gitignore").exists():
+            (scratch / ".gitignore").write_text("*\n")
+        if subprocess.run(["git", "check-ignore", "-q", record]).returncode:
+            refuse("scratch must be ignored")
+    with (scratch / "work-phase.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = json.loads(record.read_text()) if record.exists() else {}
+        error = change(state, command, args)
+        if command in ("status", "edit-hook"):
+            return
+        if not state.get("active") and "phase" not in state:
+            record.unlink(missing_ok=True)
+        else:
+            temporary = record.with_suffix(".tmp")
+            temporary.write_text(json.dumps(state) + "\n")
+            temporary.replace(record)
+        if error:
+            refuse(error)
+
+
+if __name__ == "__main__":
+    main()
