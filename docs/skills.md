@@ -121,3 +121,7 @@ use the CLI by default. To delegate either one on request, add
 Send the prepared `prompt.md` through the host and run
 `peer-review --check <directory>` afterward to compare HEAD and Git status
 with the starting values.
+
+### Work phases
+
+`work-phase` coordinates [review and verification](verification.md#review-and-verification-order) in the current checkout.

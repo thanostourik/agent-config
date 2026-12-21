@@ -300,7 +300,9 @@ A timing hint alone never requires a launch, a recipe edit or a PR.
 
 1. Review the upgrade's previous pass times, lint hints and `bin/verify --profile`.
    Without history, use the first required drives. Rank passing recipes by active
-   time and inspect the slowest steps and repeated browser calls. Choose expensive
+   time and inspect repeated browser and Maestro calls. Split slow recipes by
+   outcome. Keep form display independent of timeouts and recovery. Check
+   both sides of each controlled timer. Compare setup work after splitting. Choose expensive
    examples for the required smoke checks when they cover the same behavior.
 2. Optimize avoidable work in the hottest recipes and their project helpers. Use
    run-local setup, reuse sessions within one actor and combine related operations.

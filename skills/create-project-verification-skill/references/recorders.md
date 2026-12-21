@@ -119,7 +119,9 @@ sharing what they learn in `<skill>/.cache/traps.txt`.
    Fix all failing recipes together in one turn. Then drive only the recipes you edited,
    together in one call, until each passes. A failing feature's line includes the end
    of its log and evidence excerpts. Open a log or evidence file only when that is
-   not enough. Review the profile on the first drive. Use the slowest step and call
+   not enough. Separate display, errors, timers and recovery when independently reachable.
+   Share navigation in helpers and batch adjacent Maestro actions. Keep the
+   setup path covered. Review the profile on the first drive. Use the slowest step and call
    counts to remove redundant setup, launches, navigation and waits.
    Keep each actor isolated and wait for the state the action
    produces. Compare the next drive with the first and keep only measured improvements

@@ -91,5 +91,9 @@ rm -f "$out_log"
 if [[ -d $VERIFY_DIR/maestro-debug ]]; then
   find "$VERIFY_DIR/maestro-debug" -path '*/takeScreenshot/*.png' -exec mv -t "$VERIFY_DIR" {} +
 fi
-LC_ALL=C printf '%s %.1fs %s\n' "$(date +%T)" "$(echo "$(date +%s.%N) - $start" | bc)" "$*" | cut -c1-300 >> "$VERIFY_DIR/maestro-calls.log"
+elapsed=$(echo "$(date +%s.%N) - $start" | bc)
+if [[ -n ${VERIFY_TIMING:-} ]]; then
+  LC_ALL=C awk -v elapsed="$elapsed" 'BEGIN { printf "maestro %.0f\n", elapsed * 1000 }' >> "$VERIFY_TIMING"
+fi
+LC_ALL=C printf '%s %.1fs %s\n' "$(date +%T)" "$elapsed" "$*" | cut -c1-300 >> "$VERIFY_DIR/maestro-calls.log"
 exit "$status"

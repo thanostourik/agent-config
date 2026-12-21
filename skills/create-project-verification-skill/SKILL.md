@@ -76,6 +76,7 @@ from the repository root.
   bin/finish          copied from <generator>/references/finish, unchanged
   bin/detach          copied from <generator>/references/detach, unchanged
   bin/pw.sh bin/pw-close   copied from <generator>/references, unchanged, for a web UI; pw-version beside SKILL.md
+  bin/work-phase      copied with verify to guard active review and verification phases
   bin/maestro.sh      copied from <generator>/references, unchanged, for an Android app; maestro-version beside SKILL.md
   bin/launch.sh bin/cleanup.sh bin/doctor.sh bin/observe.sh bin/server-errors.sh
   bin/env.sh bin/after-feature.sh bin/start-<part>.sh   optional
@@ -353,7 +354,7 @@ For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
   points above give `launch.sh` and `doctor.sh` goes into `bin/start-phone.sh`, with the
   sign-in, and each phone feature carries `# needs: phone`. The run has one emulator, so each also
   carries the same `# shares: phone: <the state>` line and they take turns.
-- A recipe step puts its taps and checks into one flow, `maestro.sh flow <name> <<'EOF'`.
+- Batch adjacent actions and checks up to the next fixture change in one flow, `maestro.sh flow <name> <<'EOF'`.
   This avoids starting Maestro for each tap or check.
 - A session helper starts each feature. It stops the app, deletes the app's own data but
   not its login, and starts the app. React Native apps keep AsyncStorage in `databases`,
