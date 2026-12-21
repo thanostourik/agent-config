@@ -106,10 +106,10 @@ def change(state, command, args):
             state.pop("candidate", None)
             state["drift"] = True
             return "source changed during " + job["kind"] + ". Discard the result and repeat on stable inputs."
-        if phase == "review" and result == ["0"]:
+        if phase == "review" and job["kind"] in ("review", "delegate") and result == ["0"]:
             state["reviewed"] = job["snapshot"]
         if phase == "final" and job["kind"] in ("affected", "run"):
-            state["result"] = result == ["0"]
+            state["result"] = state.get("result", True) and result == ["0"]
         return
     if command == "recover":
         for key in list(active):

@@ -172,11 +172,17 @@ def phase(*args):
 
 
 def finish(directory, failed=False):
+    report = ""
     try:
         if (directory / "before.json").exists():
             report_git_changes(directory)
+        if not failed:
+            report = (directory / "report.md").read_text()
+            if not report.strip():
+                sys.exit("Empty review. No completed report.")
+        return report
     finally:
-        phase("release", directory, "1" if failed else "0")
+        phase("release", directory, "0" if report.strip() else "1")
 
 
 def main():
@@ -231,13 +237,10 @@ def main():
         if not handed_off:
             failed = sys.exc_info()[0] is not None
             try:
-                finish(directory, failed)
+                report = finish(directory, failed)
             except subprocess.CalledProcessError:
                 if not failed:
                     raise
-    report = (directory / "report.md").read_text()
-    if not report.strip():
-        sys.exit("Empty review. See run.log.")
     print(report)
 
 

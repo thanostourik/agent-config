@@ -82,7 +82,9 @@ the selected model in `target`.
   a fresh native reviewer inside Antigravity with matching settings.
   Otherwise report Gemini unavailable.
 
-After each delegate finishes run `peer-review --check <directory>`.
+Save each completed delegate's report as `<directory>/report.md`.
+After every delegate stops, including failures, run `peer-review --check <directory>`
+for it. A missing or empty report releases the reservation and fails the check.
 Report unexpected changes and leave them alone.
 
 ## Coordinate and report

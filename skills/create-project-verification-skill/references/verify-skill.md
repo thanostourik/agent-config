@@ -133,7 +133,8 @@ less than many features driven on every round.
 ## Commands
 
 If a task was interrupted, use `work-phase status` to check active owners.
-Run `work-phase recover` for dead local jobs. For delegates confirm termination
+Run `work-phase recover` for dead local jobs. Confirm delegates stopped and
+save completed reports as `<directory>/report.md`
 before `peer-review --check <directory>`. The generated helper is in `bin/`.
 
 A drive can outlast your command timeout. Run `verify` the way your harness runs background

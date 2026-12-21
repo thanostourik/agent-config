@@ -13,8 +13,8 @@ to the caller.
 
 Run `work-phase start` in the app checkout. It resumes an open task.
 Keep one count across commits, callers, simplifications and follow-ups.
-Use `work-phase status` after interruption. Check delegated jobs before
-releasing them with `peer-review --check`. Use `work-phase recover` for
+Use `work-phase status` after interruption. Confirm delegates stopped and save
+completed reports before releasing them with `peer-review --check`. Use `work-phase recover` for
 dead local owners, then repeat interrupted work on stable inputs.
 Run external checks with `work-phase run COMMAND [ARG...]`. Generated
 `bin/verify` commands register themselves. Never wrap them twice.
@@ -95,7 +95,8 @@ and this question:
 > For each criterion, does the evidence show it working? Answer "shown",
 > "not shown" or "shows a bug" and cite the file.
 
-For missing proof or a confirmed bug return through edit and focused.
+After a failed final check, missing proof or a confirmed bug, return through
+edit and focused before re-entering final. Later passes cannot clear a failure.
 Repeat the evidence check at most once. Review fixes if rounds remain.
 Resume final verification only for invalidated, new or unfinished checks.
 Clean up even on failure. Standalone, end with `work-phase close`.
