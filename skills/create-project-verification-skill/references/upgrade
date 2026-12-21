@@ -168,7 +168,7 @@ mapfile -t alone < <(grep -l '^# alone' "$skill"/features/*.sh 2> /dev/null | xa
 [[ -x "$skill/bin/entrypoints.sh" ]] || todo+=("Write $skill/bin/entrypoints.sh, one '<entry point><TAB><file>' per line.")
 grep -q -s 'detach' "$skill/bin/launch.sh" || todo+=("Start every process that must outlive the command that starts it, in bin/launch.sh and in each helper that restarts one, through bin/detach, with its input and output redirected (the generator's step 3).")
 [[ -x "$skill/bin/actions.sh" ]] || todo+=("Write $skill/bin/actions.sh, one '<action><TAB><file>' per line (the generator's step 3).")
-if [[ -f AGENTS.md ]] && ! grep -q 'outer caller owns one final regression' AGENTS.md; then
+if [[ -f AGENTS.md ]] && ! grep -q -- '--include <feature>' AGENTS.md; then
   todo+=("Refresh the verification section from references/agents-verification.md. Preserve project checks and limitations.")
 fi
 for timing in "$skill"/.cache/drive/*/seconds; do

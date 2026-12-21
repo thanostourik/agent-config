@@ -171,12 +171,12 @@ def phase(*args):
     subprocess.run([Path(__file__).with_name("work-phase"), *args], check=True)
 
 
-def finish(directory):
+def finish(directory, failed=False):
     try:
         if (directory / "before.json").exists():
             report_git_changes(directory)
     finally:
-        phase("release", directory)
+        phase("release", directory, "1" if failed else "0")
 
 
 def main():
@@ -231,7 +231,7 @@ def main():
         if not handed_off:
             failed = sys.exc_info()[0] is not None
             try:
-                finish(directory)
+                finish(directory, failed)
             except subprocess.CalledProcessError:
                 if not failed:
                     raise

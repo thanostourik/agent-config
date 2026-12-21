@@ -12,8 +12,7 @@ holds `RECORDERS.md`, such as `.agents/skills/verify-shop`.
 - Read each file once unless the steps ask for another read. Open a file already in
   the brief only for omitted or changed content.
 - Use your file tools to write and edit files. Never write files with `cat` in the shell.
-- When the shell tool supports a time limit, set it to two minutes for calls that run
-  neither `bin/verify` nor `bin/finish`. Investigate timeouts before retrying. Never chain
+- When the shell tool supports a time limit, set it to two minutes. Investigate timeouts before retrying. Never chain
   another command after one that can hang.
 - Skip commentary between tool calls. Return only the result lines your task requests.
 

@@ -437,12 +437,9 @@ Write `PROJECT.md`, about 10 KB, with these sections:
 1. Copy the shipped files as described above.
 2. Write `bin/entrypoints.sh` and `bin/actions.sh` first (or delegate both to a parallel
    `verify-recorder` / fast subagent while you write `launch.sh`, `cleanup.sh`, `doctor.sh`,
-   `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). As soon as both
-   listing scripts work, do steps 4.1 to 4.3 (`bin/areas`, `bin/brief --harvest`,
-   `bin/brief --plan`, and launch all planners) right away: planners read only source, so
-   they finish in parallel while you write the rest of the environment and build the stack.
-3. Run `VERIFY_APP=build bin/verify up` in the background while finishing any remaining setup
-   work before the first recipe.
+   `observe.sh`, `server-errors.sh`, driver helpers and `PROJECT.md`). Wait for
+   every setup edit to finish.
+3. Run `VERIFY_APP=build bin/verify up` and wait for it to finish.
 4. Run `bin/verify up` again, which keeps the production build. Time both calls.
 
 Generation uses the production build. A dev server holds far more memory, and with many

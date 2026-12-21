@@ -20,7 +20,8 @@ def git(*args):
 
 def snapshot():
     digest = hashlib.sha256(git("rev-parse", "HEAD"))
-    digest.update(git("diff", "--binary", "--no-ext-diff", "HEAD", "--", ".", ":(exclude).scratch"))
+    digest.update(git("ls-files", "-s"))
+    digest.update(git("diff", "--binary", "--no-ext-diff", "HEAD"))
     names = git("ls-files", "-o", "--exclude-standard", "--", ".", ":(exclude).scratch")
     if names:
         digest.update(names)
@@ -46,7 +47,11 @@ def blocked_edit(path):
     for directory in path.parents:
         if not (directory / ".git").exists():
             continue
-        if path.is_relative_to(directory / ".scratch"):
+        scratch = directory / ".scratch"
+        if path in (scratch / "work-phase.json", scratch / "work-phase.lock", scratch / "work-phase.tmp"):
+            return "use work-phase to change task state"
+        if path.is_relative_to(scratch) and not subprocess.run(
+                ["git", "-C", directory, "check-ignore", "-q", "--", path]).returncode:
             return
         try:
             state = json.loads((directory / ".scratch/work-phase.json").read_text())
@@ -90,12 +95,21 @@ def change(state, command, args):
         print(json.dumps(state))
         return
     if command == "release":
-        key, = args
-        job = active.pop(key, None)
-        if job and snapshot() != job["snapshot"]:
+        key, *result = args
+        job = active.get(key)
+        if not job:
+            refuse("unknown job")
+        if job["pid"] not in (None, os.getppid()) and alive(job["pid"]):
+            refuse("only the local owner can release this job")
+        del active[key]
+        if snapshot() != job["snapshot"]:
             state.pop("candidate", None)
             state["drift"] = True
             return "source changed during " + job["kind"] + ". Discard the result and repeat on stable inputs."
+        if phase == "review" and result == ["0"]:
+            state["reviewed"] = job["snapshot"]
+        if phase == "final" and job["kind"] in ("affected", "run"):
+            state["result"] = result == ["0"]
         return
     if command == "recover":
         for key in list(active):
@@ -105,19 +119,20 @@ def change(state, command, args):
     if command == "acquire":
         kind, key = args
         review = kind in ("review", "delegate")
-        if phase and (phase in ("review", "analysis", "evidence")) != review:
+        if phase and kind != "down" and (phase in ("review", "analysis", "evidence")) != review:
             refuse(f"{kind} unavailable during {phase}")
-        if phase and not review and phase not in ("focused", "final"):
+        if phase and not review and kind != "down" and phase not in ("focused", "final"):
             refuse("enter focused verification first")
         if phase and kind == "affected" and phase != "final":
             refuse("only the final candidate can run affected")
         if phase and kind == "all":
             refuse("full-suite maintenance belongs outside the task")
-        if key in active or any((job["kind"] in ("review", "delegate")) != review
-                                or "affected" in (job["kind"], kind) for job in active.values()):
+        if key in active or active and (not review or any(job["kind"] not in ("review", "delegate") for job in active.values())):
             refuse(busy(active))
         current = snapshot()
-        if phase and (state.get("drift") or state.get("candidate") != current):
+        if any(job["snapshot"] != current for job in active.values()):
+            refuse("a reviewer is still reading an earlier snapshot")
+        if phase and kind != "down" and (state.get("drift") or state.get("candidate") != current):
             refuse("source changed, return to edit and repeat the check")
         active[key] = dict(kind=kind, pid=None if kind == "delegate" else os.getppid(), snapshot=current)
         return
@@ -150,14 +165,18 @@ def change(state, command, args):
                 refuse("use review LIMIT with a positive integer")
             if state["round"] >= int(args[0]):
                 refuse("review limit reached")
+            state.pop("reviewed", None)
             state["round"] += 1
             print(f"Review round {state['round']}")
         if command == "final":
-            if not state["round"]:
+            if not state.get("reviewed"):
                 refuse("complete review before final verification")
             if not args or not args[0].strip():
                 refuse("record the review outcome first")
             state["outcome"] = args[0]
+            state.pop("result", None)
+        if command == "evidence" and not state.get("result"):
+            refuse("complete final verification before reviewing evidence")
         state["candidate"] = snapshot()
     state["phase"] = command
 
@@ -168,6 +187,18 @@ def main():
     command, *args = sys.argv[1:]
     if command == "edit-hook":
         return edit_hook()
+    if command == "run":
+        if not args:
+            refuse("use run COMMAND [ARG...] for checks outside bin/verify")
+        key = str(os.getpid())
+        if subprocess.call([__file__, "acquire", "run", key]):
+            return 2
+        result = 2
+        try:
+            result = subprocess.call(args)
+        finally:
+            released = subprocess.call([__file__, "release", key, str(result)])
+        return released or result
     os.chdir(git("rev-parse", "--show-toplevel").decode().strip())
     scratch = Path(".scratch")
     record = scratch / "work-phase.json"
@@ -194,4 +225,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

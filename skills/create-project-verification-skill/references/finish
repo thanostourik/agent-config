@@ -34,15 +34,7 @@ out=$("$skill/bin/verify" "$@" 2>&1)
 status=$?
 summary=$(sed -n '/^Summary/,$p' <<< "$out")
 [[ -n "$summary" ]] || summary=$(tail -n 20 <<< "$out")
-while IFS= read -r line; do
-  feature=${line%%:*}
-  if [[ " $* " == *" $feature "* ]]; then
-    echo "$line"
-    [[ "$line" == "$feature: pass"* || "$line" == "$feature: known failure"* ]] || status=1
-  elif [[ "$line" != Evidence:* ]]; then
-    echo "$line"
-  fi
-done <<< "$summary"
+echo "$summary"
 
 ((${#bad_reasons[@]})) && status=1
 if ((status != 0)); then
@@ -59,6 +51,7 @@ for area in "${areas[@]}"; do
   echo "== uncovered $area"
   shared=$(grep -v -E "^(split: )?$area:" "$cache/areas.txt" | sed 's/.*files://' | tr ' ' '\n' | sort -u)
   theirs=()
+  uncovered=$("$skill/bin/verify" uncovered "$area") || exit 1
   while IFS= read -r line; do
     file=$(sed -n 's/^  action: .* (\(.*\))$/\1/p' <<< "$line")
     if [[ -n "$file" ]] && grep -qxF "$file" <<< "$shared"; then
@@ -66,7 +59,7 @@ for area in "${areas[@]}"; do
     else
       echo "$line"
     fi
-  done < <("$skill/bin/verify" uncovered "$area" 2>&1)
+  done <<< "$uncovered"
   ((${#theirs[@]})) && echo "  In files another area lists too, yours only behind your own entry points: $(IFS=,; echo "${theirs[*]}")"
 done
 exit "$status"

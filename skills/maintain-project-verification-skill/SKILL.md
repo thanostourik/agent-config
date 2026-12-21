@@ -163,10 +163,12 @@ checked even when the script does not list them. Do them after the `launch.sh` i
   recipe, grep for the routes, commands or screens it drives, and follow them into the
   source. Files only, never folders; leave out files every feature only passes through, but
   keep a file that holds this feature's routes or handlers. Write the list on the recipe's
-  one '# touches:' line, space-separated, and change nothing else. Run
-  .agents/skills/verify-<app>/bin/verify lint <features> and return its last line.
+  one '# touches:' line, space-separated, and change nothing else. Return the
+  edited feature names without running checks.
   Features: <feature> <feature> ...
   ```
+
+  Wait for every writer before running lint in step 3.
 
 - **`entrypoints.sh`** and **`actions.sh`**: write them as step 3 of `<generator>/SKILL.md`
   says.

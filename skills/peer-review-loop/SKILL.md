@@ -16,6 +16,8 @@ Keep one count across commits, callers, simplifications and follow-ups.
 Use `work-phase status` after interruption. Check delegated jobs before
 releasing them with `peer-review --check`. Use `work-phase recover` for
 dead local owners, then repeat interrupted work on stable inputs.
+Run external checks with `work-phase run COMMAND [ARG...]`. Generated
+`bin/verify` commands register themselves. Never wrap them twice.
 
 Review the branch against the PR base, or `origin/main` without a PR.
 Keep a ledger at `.scratch/<branch>/review-ledger.md`. Start a section
@@ -83,6 +85,8 @@ before the live run if available. Wait for completion. Save screenshots,
 transcripts and command output with exit codes in
 `.scratch/<branch>/proof/`.
 
+A successful live `verify affected` records the final result. For a project
+without that runner, use `work-phase run` for the final checks instead.
 Enter `work-phase evidence`. Use peer-review's custom prompt with a fresh instance of the first active
 reviewer. Give it only the original ticket or user request verbatim (or
 `.scratch/<branch>/criteria.md` if neither exists), raw evidence paths
