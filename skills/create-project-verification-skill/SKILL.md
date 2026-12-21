@@ -554,7 +554,8 @@ Every recipe waits on the environment in every run.
    copy, every drive runs its `# alone` features there instead. Then, when every planner
    has returned, start the recorders as the Recorders section of the copied `FULL.md`
    says: one per group, every group at once, the heaviest areas first.
-6. Read only their result files, as the Recorders section of `FULL.md` says.
+6. Wait for every recorder, collect their results and check the batch as
+   the Recorders section of `FULL.md` says.
 
 ## 5. Prove it
 

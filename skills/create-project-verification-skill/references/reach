@@ -422,32 +422,42 @@ def check_changes(work, base):
             print(feature)
 
 
-def handler(lines, name):
-    positions = [i for i, line in enumerate(lines) if name in line and defines(lines, i, name)]
-    if not positions:
-        code = "\n".join(line.strip() for line in lines)
-        bindings = []
-        for match in re.finditer(r"on(?:Press|Click)=\{", code):
-            depth = 1
-            for index in range(match.end(), len(code)):
-                depth += (code[index] == "{") - (code[index] == "}")
-                if not depth:
-                    body = code[match.end():index]
-                    if name.endswith(" button"):
-                        label = re.search(r">\s*([^<>\s][^<>]*?)\s*<", code[index + 1:index + 500])
-                        if label and label[1].strip() == name[:-7]:
-                            bindings.append(body)
-                    elif re.search(r"\b" + re.escape(name) + r"\b", body):
-                        bindings.append(body)
-                    break
-        return bindings
-    if len(positions) != 1:
-        return None
-    start, = positions
+def definition(lines, start):
     end = start + 1
     while end < len(lines) and (not lines[end].strip() or indent(lines[end]) > indent(lines[start])):
         end += 1
     return lines[start:end + 1] if end == len(lines) or CLOSING.match(lines[end]) else lines[start:end]
+
+
+def handler(lines, name):
+    positions = [i for i, line in enumerate(lines) if name in line and defines(lines, i, name)]
+    if positions:
+        return definition(lines, positions[0]) if len(positions) == 1 else None
+    code = "\n".join(line.strip() for line in lines)
+    bindings = []
+    for match in re.finditer(r"on(?:Press|Click)=\{", code):
+        depth = 1
+        for index in range(match.end(), len(code)):
+            depth += (code[index] == "{") - (code[index] == "}")
+            if not depth:
+                body = code[match.end():index]
+                if name.endswith(" button"):
+                    label = re.search(r">\s*([^<>\s][^<>]*?)\s*<", code[index + 1:index + 500])
+                    if label and label[1].strip() == name[:-7]:
+                        bindings.append(body)
+                elif re.search(r"\b" + re.escape(name) + r"\b", body):
+                    bindings.append(body)
+                break
+    if len(bindings) != 1:
+        return None
+    body, = bindings
+    for symbol in sorted(set(re.findall(r"[A-Za-z_$][\w$]*", code_of(body))) - KEYWORDS):
+        local = [i for i, line in enumerate(lines) if symbol in line and defines(lines, i, symbol)]
+        if len(local) > 1:
+            return None
+        if local:
+            bindings.extend(definition(lines, local[0]))
+    return bindings
 
 
 def compare_gaps(work):

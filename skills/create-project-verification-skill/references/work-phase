@@ -72,7 +72,7 @@ def edit_hook():
         args = {"patch": args}
     paths = [args[key] for key in ("file_path", "filePath", "path", "file", "target_file", "Path", "TargetFile", "AbsolutePath")
              if isinstance(args.get(key), str)]
-    for key in ("patch", "patchText", "input"):
+    for key in ("patch", "patchText", "input", "command"):
         if isinstance(args.get(key), str):
             paths.extend(re.findall(r"^\*\*\* (?:(?:Add|Delete|Update) File|Move to): (.+)$", args[key], re.M))
     reason = next((error for path in paths or [".unknown-edit"]
@@ -100,8 +100,7 @@ def change(state, command, args):
     if command == "recover":
         for key in list(active):
             if not alive(active[key]["pid"]):
-                del active[key]
-                state["drift"] = True
+                change(state, "release", [key])
         return
     if command == "acquire":
         kind, key = args
