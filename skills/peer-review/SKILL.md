@@ -87,6 +87,10 @@ Report unexpected changes and leave them alone.
 
 ## Coordinate and report
 
+If a task was interrupted, use `work-phase status` to check active owners.
+Run `work-phase recover` for dead local jobs. For delegates confirm termination
+before `peer-review --check <directory>`. The generated helper is in `bin/`.
+
 Start all selected reviewers in parallel. Run CLI jobs in resumable sessions
 without a time limit. Keep their IDs and follow completion notifications.
 Without notifications, check status with short waits. Investigate suspected hangs

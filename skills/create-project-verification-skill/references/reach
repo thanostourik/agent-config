@@ -462,10 +462,13 @@ def compare_gaps(work):
             continue
         if file not in changed:
             continue
+        if kind == "entry point":
+            print("Inherited gap:", row, file=sys.stderr)
+            continue
         prefix, path = split(file)
         folder = work / ("app-" + prefix[:-1] if prefix else "base")
         old = folder / path
-        before = handler(old.read_text().split("\n"), name) if old.is_file() and kind == "action" else None
+        before = handler(old.read_text(errors="replace").split("\n"), name) if old.is_file() and kind == "action" else None
         if before and before == handler(read(prefix, path), name):
             print("Inherited gap:", row, file=sys.stderr)
         else:

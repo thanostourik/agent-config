@@ -180,14 +180,19 @@ state_of() {
     cat "$cache/app-mode" 2>/dev/null || echo dev
     awk -v folder="$skill_rel/features/" -v self="$skill_rel/features/$feature.sh" '
       FILENAME == ARGV[1] {
-        if ($2 == "independent:") for (i=3; i<=NF; i++) skip[$i]
-        if ($2 == "touches:") for (i=3; i<=NF; i++) keep[$i]
+        if (!/^#/) body=1
+        if (body) next
+        if (/^# expects:/) citations=citations $0
+        if (/^# independent:/) for (i=3; i<=NF; i++) skip[$i]
+        if (/^# touches:/) for (i=3; i<=NF; i++) keep[$i]
         next
       }
       {
         path=substr($0,43)
         if (index(path,folder)==1 && path!=self) next
-        if (path in skip && !(path in keep) && path !~ /(^|\/)\.agents\//) print path
+        name=path
+        sub(/^.*\//, "", name)
+        if (path in skip && !(path in keep) && !index(citations,name) && path !~ /(^|\/)\.agents\//) print path
         else print
       }' "$file" "$2" | LC_ALL=C sort
   } | sha1sum | cut -d ' ' -f 1
@@ -366,8 +371,10 @@ select_affected() {
 base_tree() {
   local repo=$1 destination=$2 merge
   merge=$(merge_base "$repo") || return 1
-  mkdir -p "$destination" || return 1
-  git -C "$repo" archive "$merge" -- . ':!.env*' ':!**/.env*' ':!**/application-local.*' | tar -xf - -C "$destination"
+  git clone --quiet --shared --no-checkout -- "$repo" "$destination" || return 1
+  git -C "$destination" update-ref --no-deref HEAD "$merge" || return 1
+  git -C "$destination" read-tree "$merge" || return 1
+  git -C "$repo" archive "$merge" -- . ":!$skill_rel/bin" ':!.env*' ':!**/.env*' ':!**/application-local.*' | tar -xf - -C "$destination"
 }
 
 compare_coverage() (
@@ -378,6 +385,7 @@ compare_coverage() (
       while read -r name _; do
         [[ -n "$name" ]] || continue
         variable=$(app_variable "$name")
+        [[ -n "$base" ]] && ! has_base "${!variable}" && continue
         base_tree "${!variable}" "$work/app-$name" || return 1
         export "$variable=$work/app-$name"
       done < "$skill/apps"
@@ -386,10 +394,7 @@ compare_coverage() (
     root=$previous skill=$previous/$skill_rel cache=$work/empty work=$work/old
     export VERIFY_ROOT=$root VERIFY_SKILL=$skill
     mkdir -p "$work" "$skill/bin" "$skill/features" || exit 1
-    for name in entrypoints.sh actions.sh reach; do
-      [[ -x "$original/bin/$name" ]] || continue
-      cp --remove-destination "$original/bin/$name" "$skill/bin/" || exit 1
-    done
+    cp -R "$original/bin/." "$skill/bin/" || exit 1
     uncovered_items
   ) > "$work/inherited" || return 1
   "$original/bin/reach" --gaps "$work" > "$work/new"
