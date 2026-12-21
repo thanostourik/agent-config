@@ -191,8 +191,8 @@ run `bin/verify affected --dry --base <saved commit>` and `bin/verify uncovered`
 If discovery requires a live app, start it first. Fix failed checks and repeat
 selection after repairs. An error or incomplete discovery never proves a clean upgrade.
 
-- When the dry run selects features, start the app with `bin/verify up` and run
-  `bin/verify affected --base <saved commit>`. A validated reference correction alone
+- When the dry run selects features, start the app with `bin/verify up`.
+  Save the selection for the final run. A validated reference correction alone
   needs no drive. A production change can still select that recipe.
 - For changed helpers, drive a representative caller for each changed use, including
   cold start. Include callers listed by the dry run even when it selected no recipes.
@@ -237,6 +237,11 @@ To repair them:
 
 Features the upgrade cannot break are not driven, and their old failures are not this
 skill's work. Repeat `bin/verify uncovered` after repairs.
+Finish the focused measurements and repairs below before the final run.
+When verification belongs to an outer review workflow, return the selection
+and smoke checks to that caller. Otherwise run `bin/verify affected --base
+<saved commit>` once for a live upgrade. Add outstanding named checks with
+`--include`. Wait for every check before editing or starting a review.
 On every exit run `bin/verify down` only for environments this upgrade started.
 
 ## 4. Ship and report
@@ -298,24 +303,39 @@ During step 3 of each live upgrade, including each skill in a batch, do this bef
 teardown. Follow the user's scope. A clean no-op or static-only check stays static.
 A timing hint alone never requires a launch, a recipe edit or a PR.
 
-1. Review the upgrade's previous pass times, lint hints and `bin/verify --profile`.
-   Without history, use the first required drives. Rank passing recipes by active
-   time and inspect repeated browser and Maestro calls. Split slow recipes by
-   outcome. Keep form display independent of timeouts and recovery. Check
-   both sides of each controlled timer. Compare setup work after splitting. Choose expensive
-   examples for the required smoke checks when they cover the same behavior.
-2. Optimize avoidable work in the hottest recipes and their project helpers. Use
-   run-local setup, reuse sessions within one actor and combine related operations.
-   Replace fixed delays with waits for the action's result. Keep isolation, negative
-   checks, persisted reads, evidence and intentional timers. A queue delay is not
-   recipe work. Never change concurrency, assertions or timeouts to claim a gain.
-3. Before editing a candidate, drive it by name at least twice on the warm stack.
-   Save the profiles and evidence separately because another drive replaces its
-   evidence. Repeat after editing with the same inputs, users, job settings and
-   comparable load. Check cold setup separately when reuse changes. Compare all
-   results, expectations and evidence, including failures, and the median active
-   times and call counts. Keep only repeatable gains beyond run variation with
-   equivalent proof. Remove only your own unsuccessful optimizations.
-4. Lint and repeat affected selection and required checks for retained edits. Report
-   the before and after measurements, proof and any limitations with that skill's
-   results. Keep the normal batch and no-op reporting rules.
+1. Rank candidates by active time from `bin/verify --profile` and the upgrade
+   hints. Without history, use the first required smoke checks. Count setup,
+   queue time, driver invocations and the slowest steps separately. Maestro
+   timings include UI work and waits. Measure a minimal flow to estimate
+   startup. Avoid attributing the entire call to startup.
+2. Before editing, save each candidate's expectations, negative checks,
+   evidence and selection reasons. Drive it twice on the warm stack with
+   the same actor, fixtures, job settings and comparable load. Reuse matching
+   measurements. Save each profile and evidence separately. A drive replaces
+   the previous evidence.
+3. Wait for the drives to finish. Split independent outcomes into separately
+   runnable recipes. A display or label change should exercise its route
+   without replaying rejection, timeout and recovery. Keep every expectation
+   tied to the step and function that proves it. Share navigation and setup
+   selectors in project helpers. Keep one real setup path. Use existing
+   isolated fixtures to reach later states directly.
+4. Combine adjacent Maestro commands into a flow until a fixture change or
+   external assertion needs the shell. Preserve screenshots and failure
+   locations. Reuse sessions only for the same actor when sign-in is outside
+   the behavior. Replace arbitrary waits with observable results. Use the
+   project's approved timer controls or seed a nearly expired record when
+   the app uses its timestamp. Prove both sides of the boundary. Keep real
+   waits in dedicated timer cases when no control exists. Never change
+   production settings, concurrency, assertions or timeouts to claim a gain.
+5. Repeat the two measurements on the same inputs after editing. Compare
+   the median for each changed path and the combined cost of all split
+   cases, including repeated setup. Check cold startup separately. Compare
+   the full expectation list, failures, negative checks and saved evidence.
+   Keep only repeatable gains with equivalent proof. Remove only your own
+   unsuccessful optimizations.
+6. Lint and inspect selection again. In a mobile project compare a label
+   change, a timer change and a representative multi-screen change using
+   existing diffs when available. Measure the first run without cached
+   passes separately from a repeat. Include named checks in the total.
+   Report what ran, what reused proof, remaining slow steps and any missing
+   measurements. Never claim a gain from a dry run.

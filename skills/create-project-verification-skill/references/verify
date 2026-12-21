@@ -1333,16 +1333,14 @@ not_passed=()
 command=${1:-}
 [[ $# -gt 0 ]] && shift
 
-case $command in
-  "" | -h | help | list | lint | uncovered | --profile | room | down) ;;
-  *)
-    if [[ $command != affected || " $* " != *" --dry "* ]]; then
-      phase acquire "$([[ $command == affected || $command == all ]] && echo "$command" || echo drive)" "$work" || exit 2
-      registered=yes
-    fi ;;
-esac
+begin_drive() {
+  phase acquire "$1" "$work" || exit 2
+  registered=yes
+}
+
 case $command in
   up)
+    begin_drive up
     up_env "$@" || exit ;;
   down)
     down_env "$@" || exit ;;
@@ -1399,6 +1397,7 @@ case $command in
         *) echo "verify: affected takes --dry, --include <feature> and --base <ref>" >&2; exit 2 ;;
       esac
     done
+    [[ -n "$dry" ]] || begin_drive affected
     changed_files > "$work/changed" || exit 2
     select_affected || exit 2
     result=0
@@ -1432,6 +1431,7 @@ case $command in
     [[ -s "$work/new" ]] && { echo "verify: resolve coverage gaps listed above before driving" >&2; ((result)) || result=1; }
     exit $result ;;
   all)
+    begin_drive all
     [[ $# -eq 0 || ( $# -eq 1 && $1 == --failed ) ]] || { echo "verify: all takes only --failed" >&2; exit 2; }
     [[ $# -eq 0 || -f "$cache/all/failed" ]] || { echo "verify: no earlier 'verify all' to rerun the failures of; run it first" >&2; exit 2; }
     fingerprint > "$work/files"
@@ -1464,5 +1464,6 @@ case $command in
     for feature in "$command" "$@"; do
       [[ -f "$skill/features/$feature.sh" ]] || { echo "verify: no features/$feature.sh (verify list shows the features)" >&2; exit 2; }
     done
+    begin_drive drive
     drive "$command" "$@" ;;
 esac

@@ -106,11 +106,13 @@ def change(state, command, args):
             refuse(f"cannot enter {command} from {phase}")
         if command == "review":
             limit, = args
-            if state["round"] >= int(limit):
+            if not limit.isdecimal() or state["round"] >= int(limit):
                 refuse("review limit reached")
             state["round"] += 1
             print(f"Review round {state['round']}")
         if command == "final":
+            if not state["round"]:
+                refuse("complete review before final verification")
             if not args or not args[0].strip():
                 refuse("record the review outcome first")
             state["outcome"] = args[0]

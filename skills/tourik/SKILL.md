@@ -31,9 +31,10 @@ will resume the work automatically.
    to `.scratch/<branch>/criteria.md`.
 2. **Implement.** Run `work-phase start` in the app checkout. Follow the
    phase commands in [peer-review-loop](../peer-review-loop/SKILL.md).
-   Reproduce bugs before editing. Implement the smallest change.
-3. **Check the change.** Run only focused checks using "How to verify".
-   Wait for them to finish and commit. Reserve regression for step 5.
+   For bugs enter `work-phase focused`, reproduce, wait and return to
+   `work-phase edit`. Implement the smallest change.
+3. **Check the change.** Enter `work-phase focused` for focused checks using
+   "How to verify". Wait, enter `work-phase edit` and commit. Reserve regression for step 5.
 4. **Review.** Run one `peer-review-loop`. After two rounds with fixes,
    before the next review, enter `work-phase analysis` and run `depatch`
    once. Skip its closing question. Wait for the report. Apply clear

@@ -139,7 +139,7 @@ assertion against the same base.
 
 Start with the three longest network flows and the expiry check. Change
 `references/maestro.sh`, the runner's `profile` output, recorder guidance
-and the actual project recipes.
+and the maintenance instructions for project recipes.
 
 1. Add Maestro calls and durations to the existing profile. Separate queue
    time, setup, driver startup, interaction, intentional waits and cleanup
@@ -175,8 +175,11 @@ proof. Keep the emulator count and concurrency unchanged.
    Exercise fresh generation, a repeated upgrade, a companion checkout
    and a non-Android project. Confirm cleanup and unchanged full-suite
    behavior.
-4. Upgrade the affected mobile project and migrate its recipes. Replay the
-   label edit, a timer edit and the multi-screen change. Compare expected
+4. Deliver the rollout through `maintain-project-verification-skill`.
+   Keep implementation here. Exercise the generated commands in disposable
+   checkouts. When maintenance is invoked in a project, migrate its recipes
+   there. For mobile changes replay a label edit, a timer edit and a
+   representative multi-screen change. Compare expected
    outcomes, selected and skipped cases, screenshots, driver calls and
    elapsed time against the baseline. Include setup and queue time
    separately. Run the final multi-screen comparison with an empty pass
@@ -185,4 +188,4 @@ proof. Keep the emulator count and concurrency unchanged.
    verification, one final regression and no repeated unchanged passes.
    Publish the before and after measurements and remaining slow steps.
    If a goal is missed, use the profile to identify the next change.
-   Keep the work open until both scheduling and runtime are demonstrated.
+   Report project runtime gains only after measuring them during maintenance.
