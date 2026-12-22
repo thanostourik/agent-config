@@ -23,23 +23,25 @@ maestro_batch() {
   printf 'appId: %s\n---\n' "$MAESTRO_APP_ID" > "$batch/main.yaml"
   while IFS= read -r line; do
     if [[ $line =~ $header ]]; then
+      labels[count]=${BASH_REMATCH[1]}
+      intents[count]=${BASH_REMATCH[2]}
+    elif [[ $line == step\ * || ( $count == 0 && ! -s $VERIFY_DIR/step ) ]]; then
+      echo 'maestro_batch: expected step "<label>" "<what it proves>"' >&2
+      return 2
+    fi
+    if ((!count)) || [[ $line == step\ * ]]; then
       if ((count && !commands)); then
         echo "maestro_batch: no commands for step $count" >&2
         return 2
       fi
-      labels+=("${BASH_REMATCH[1]}")
-      intents+=("${BASH_REMATCH[2]}")
       count=$((count + 1)) commands=0
       part=step-$count.yaml
       printf -- '- runFlow: %s\n' "$part" >> "$batch/main.yaml"
       printf 'appId: %s\n---\n' "$MAESTRO_APP_ID" > "$batch/$part"
-    elif ((!count)) || [[ $line == step\ * ]]; then
-      echo 'maestro_batch: expected step "<label>" "<what it proves>"' >&2
-      return 2
-    else
-      [[ $line =~ ^[[:space:]]*-[[:space:]] ]] && commands=1
-      printf '%s\n' "$line" >> "$batch/$part"
+      [[ $line == step\ * ]] && continue
     fi
+    [[ $line =~ ^[[:space:]]*-[[:space:]] ]] && commands=1
+    printf '%s\n' "$line" >> "$batch/$part"
   done
   if ((!commands)); then
     echo "maestro_batch: no commands for step $count" >&2
@@ -47,7 +49,9 @@ maestro_batch() {
   fi
 
   local output pid status=0 started=0 completed=0 failure=""
-  step "${labels[0]}" "${intents[0]}"
+  if [[ -n ${labels[0]:-} ]]; then
+    step "${labels[0]}" "${intents[0]}"
+  fi
   exec {output}< <(maestro.sh batch "$batch/main.yaml")
   pid=$!
   while IFS= read -r line; do

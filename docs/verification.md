@@ -79,9 +79,10 @@ hints from `verify lint` are advisory.
 
 Android recipes can run consecutive named steps in one Maestro launch with
 [`maestro_batch`](../skills/create-project-verification-skill/references/verify-skill.md#android-batches).
-Each step keeps its own assertions, timing and failure report. Upgrades install
-the helper and flag candidates in `verify lint`. Existing `maestro.sh flow`
-calls still run individually until the recipe is converted.
+Each step keeps its own assertions, timing and failure report. Maintenance
+converts every eligible sequence, even in fast recipes and skills already on
+the current runner. It drives every changed recipe and reports why any
+adjacent flows still need separate launches.
 
 On Linux, upgraded runners sharing a runtime directory coordinate through file locks,
 even across PID namespaces. Each drive keeps its own limit from `--jobs`, the project's

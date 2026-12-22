@@ -391,6 +391,9 @@ Use `maestro_batch` for consecutive Maestro steps in one recipe on the same
 app and actor. It runs one `maestro test` with a `runFlow` per step. Keep each
 `step` line at column one, with literal double-quoted text, and keep every
 assertion and screenshot in order. Only put Maestro commands between steps.
+If the first step already started outside the batch, begin with its remaining
+Maestro commands and omit the repeated `step` line. Combine consecutive flows
+within one step under its original label.
 
 ```bash
 maestro_batch <<'BATCH'
