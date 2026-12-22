@@ -83,9 +83,9 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    Run `verify affected` once. It checks what is
    near the change, and prints each feature's summary line as soon as that feature
    finishes, as `[<done>/<total>] <line>`. It drives:
-   - new or edited recipes, except validated changes only to source references in
-     `# expects:` and paths in `# touches:`. Repair missing files and functions
-     reported by `affected`, including references left behind by a rename, then retry;
+   - new or edited recipes, except validated reference corrections and the
+     repeated Maestro navigation described below. Repair missing files and
+     functions reported by `affected`, including stale references after a rename;
    - recipes with a driven `# expects:` citation of an edited scope. Removed lines
      use the base revision, added lines the current code. When files share a name,
      the paths in `# touches:` disambiguate them. A cited unit test must use the
@@ -97,15 +97,20 @@ names, and report every feature `blocked: no isolation`. Otherwise:
      path literal, including multi-segment suffixes, or that list a changed
      asset and cite its filename as a source name.
 
-   **Shared code.** If several recipes cite the same edited scope, the runner
-   compares each expectation and its step labels with the edited lines. It ignores
-   common words and the scope name. It narrows the list only when two distinct
-   words match one line and at least one comes from an added or removed token.
-   It keeps every recipe matching a changed word, known failures and recipes
-   sharing two words with an expectation that cites multiple edited scopes.
-   A match elsewhere still selects the recipe. Otherwise the dry run lists the
-   skipped steps under shared code. Use `--include` for a known effect the wording
-   misses. A skipped recipe has no new proof.
+   **Shared code.** The runner looks for two distinct words from one expectation
+   or its step labels on an edited line. One word must come from a changed token.
+   A deleted line of plain text cannot establish that match. If the code gives
+   no such match, the runner looks for a new or reworded expectation citing that
+   scope in a recipe whose commands changed. Its wording must overlap the edit.
+   It keeps related checks sharing two words, known failures and independent
+   matches. With neither signal it keeps every check of that scope.
+
+   **Repeated Maestro navigation.** A change confined to static taps, waits and
+   scrolling can skip a whole recipe when other edited recipes selected by the
+   code already check the same navigation labels in order. The dry run names
+   those recipes. Changed expectations, assertions, fixtures, known failures
+   and direct source matches still run. Use `--include` when a skipped recipe
+   needs to exercise a distinct state. A skipped recipe gets no new proof.
 
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside
@@ -163,8 +168,8 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   runs on its dev server unless the first `verify up` set `VERIFY_APP=build`. A failed
   `verify up` prints the launch output of each copy that did not start, and the errors its
   app logged meanwhile (`bin/server-errors.sh`).
-- `verify affected [--dry] [--base <ref>] [--include <feature>]`: drive new and changed recipes except
-  validated reference corrections, plus the source matches above and named additions.
+- `verify affected [--dry] [--base <ref>] [--include <feature>]`: drive the selected
+  recipes and named additions.
   It skips features that passed with matching inputs and evidence. The dry run names the
   steps citing edited code. The runner drives complete recipes. Review the other candidates as
   [Check a change](#check-a-change) describes. `--dry` only lists and drives nothing, so

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""reach <ranges file> [<cleared steps> [affected|all]]: which features check the code a change edits. bin/verify affected calls it.
+"""reach <ranges file> [<recipe edits> [affected|all]]: which features check the code a change edits. bin/verify affected calls it.
 reach --citations: the '# expects:' lines that cite code the checkouts do not have. bin/verify lint calls it.
 
 The ranges file holds one changed line range per line, `<path>\t<first line>\t<lines>`, with paths as
@@ -8,6 +8,7 @@ recipes name them. A fourth field names the base commit for removed lines. Print
                                                 The features whose cited behaviors share most words with the edit
                                                 come first.
   shared\t<feature>\t<reason>\t<steps>          shared scope without a matching change to this behavior
+  navigation\t<feature>\t<drivers>             navigation also exercised by other selected checks
   unlinked\t<feature>\t<step>                   cleared failure without a citation of the edited scope
   caller\t<feature>\t<file>: <scope>\t<path>\t<behaviors>\t<uses>
                                                 an '# expects:' line cites a scope that uses the edited one, <uses>
@@ -26,7 +27,9 @@ parser and works for every language whose blocks are indented. Uses are found by
 Shipped by create-project-verification-skill.
 """
 import collections
+import difflib
 import functools
+import json
 import os
 import pathlib
 import re
@@ -311,8 +314,8 @@ def terms(text):
     return set(re.findall("[a-z]{3,}", words)) - COMMON - KEYWORDS
 
 
-def select_scope(name, sides, checks, corroborated):
-    """Narrow a shared scope only when one expectation matches a change and its context on the same line."""
+def select_scope(name, sides, checks, corroborated, rewritten):
+    """Prefer evidence in edited code, then changed expectations for this same scope."""
     if len(checks) < 2 or not all(checks.values()) or rerun_all:
         return set(checks)
     words = {feature: [terms(text + " " + step) for text, step in group] for feature, group in checks.items()}
@@ -321,13 +324,18 @@ def select_scope(name, sides, checks, corroborated):
     changed = terms(" ".join(before ^ after)) - common
     if not changed:
         return set(checks)
-    lines = [terms(line) - common for side in sides for line in side]
+    removed, added = sides
+    lines = [terms(line) - common for line in added | {line for line in removed if not WORDS_ONLY.match(line)}]
     candidates = {feature for feature, group in words.items() if any(check & changed for check in group)}
     if not any(len(check & line) > 1 and check & line & changed
                for feature in candidates for check in words[feature] for line in lines):
-        return set(checks)
-    anchors = [terms(text + " " + step) - terms(name) for feature, group in checks.items()
-               for text, step in group if (feature, text, step) in corroborated]
+        anchors = [terms(text) - terms(name) for group in rewritten.values() for text in group]
+        if not any(anchor & changed for anchor in anchors):
+            return set(checks)
+        candidates = set(rewritten)
+    else:
+        anchors = [terms(text + " " + step) - terms(name) for feature, group in checks.items()
+                   for text, step in group if (feature, text, step) in corroborated]
     related = {feature for feature, group in words.items()
                if any(len(check & anchor) > 1 for check in group for anchor in anchors)}
     return candidates | related | (known_failures & checks.keys())
@@ -463,6 +471,75 @@ def references_only(path, before, after, gaps):
     return True
 
 
+FLOW = re.compile(r"^(maestro\.sh flow [\w-]+ <<(?:'FLOW'|FLOW)\n)(.*?)^FLOW$", re.M | re.S)
+STEP = re.compile(r'^(step "[^"$`\n]+") "[^"$`\n]*"$', re.M)
+WAIT = re.compile(r'- extendedWaitUntil:\n    visible: "([^"\\$`\n]+)"\n    timeout: \d+(?: # [^\n]*)?\n')
+SCROLL = re.compile(r'- scrollUntilVisible:\n    element: "([^"\\$`\n]+)"\n    direction: (?:UP|DOWN)\n    timeout: \d+\n')
+TAP = re.compile(r'- tapOn: "([^"\\$`\n]+)"\n')
+
+
+def navigation_edits(before, after):
+    """Return the routes needed by a Maestro edit, or none if anything else changed."""
+    def skeleton(text):
+        return STEP.sub(r"\1", FLOW.sub(r"\1FLOW", text))
+
+    if "maestro.sh flow " not in after or skeleton(before) != skeleton(after):
+        return []
+    edits = []
+    for old, new in zip(FLOW.finditer(before), FLOW.finditer(after)):
+        if old[2] == new[2]:
+            continue
+        a, b = (re.split(r"(?=^- )", flow[2], flags=re.M) for flow in (old, new))
+        for kind, i, j, k, end in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+            if kind == "equal":
+                continue
+            removed, added = "".join(a[i:j]), "".join(b[k:end])
+            wait, scroll = WAIT.fullmatch(removed), SCROLL.fullmatch(added)
+            if wait and scroll and wait[1] == scroll[1]:
+                edits.append((None, [scroll[1]]))
+            elif ((not removed or wait) and (stop := WAIT.match(added))
+                  and (target := SCROLL.fullmatch(added[stop.end():]))):
+                edits.append((None, [stop[1], target[1]]))
+            elif ((target := SCROLL.fullmatch(removed)) and (tap := TAP.match(added))
+                  and (stop := WAIT.fullmatch(added[tap.end():]))):
+                edits.append((tap[1], [stop[1], target[1]]))
+            elif (wait and end == len(b) and k and (tap := TAP.fullmatch(b[k - 1]))
+                  and (stop := WAIT.fullmatch(added)) and wait[1] != stop[1]):
+                edits.append((tap[1], [stop[1]]))
+            else:
+                return []
+    return edits
+
+
+def shows_navigation(text, edit):
+    tap, labels = edit
+    for flow in FLOW.finditer(text):
+        position = 0 if tap is None else -1
+        for command in re.split(r"(?=^- )", flow[2], flags=re.M):
+            action = TAP.fullmatch(command)
+            visible = re.match(r'- (?:assertVisible: |extendedWaitUntil:\n    visible: |scrollUntilVisible:\n    element: )"([^"\n]+)"\n', command)
+            if visible and position >= 0 and visible[1] == labels[position]:
+                position += 1
+                if position == len(labels):
+                    return True
+            elif not visible:
+                position = 0 if tap is None or action and action[1] == tap else -1
+    return False
+
+
+def changed_expectations(before, after):
+    if before.partition("\n\n")[2] == after.partition("\n\n")[2]:
+        return []
+
+    def descriptions(text):
+        for line in text.splitlines():
+            found = reference(line)
+            if found and not line[found.end():].strip().startswith("not driven"):
+                yield line[10:found.start()].strip()
+
+    return sorted(set(descriptions(after)) - set(descriptions(before)))
+
+
 def check_changes(work, base):
     changed = set((work / "changed").read_text().splitlines())
     edited = {pathlib.Path(path).stem: path for path in changed
@@ -478,17 +555,40 @@ def check_changes(work, base):
         sys.exit("verify: repair broken recipe references before running affected features")
     uncovered = work / "uncovered"
     gaps = [line.split("\t", 2) for line in uncovered.read_text().splitlines()] if uncovered.exists() else None
-    with (work / "cleared").open("w") as cleared:
-        for feature, path in edited.items():
-            old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
-            if old.returncode:
-                continue
-            before, after = old.stdout.decode(), (root / path).read_bytes().decode()
-            if gaps is not None and references_only(path, before, after, gaps):
-                print(feature)
-            if not re.search(r"^# known failure:", after, re.M):
-                for marker in re.findall(r"^# known failure: (.+)", before, re.M):
-                    print(feature, marker.split("|", 1)[-1].strip(), sep="\t", file=cleared)
+    navigation, drivers, cleared, rewritten = {}, [], [], {}
+    for feature, path in sorted(edited.items()):
+        old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
+        before, after = old.stdout.decode(), (root / path).read_bytes().decode()
+        rewritten[feature] = changed_expectations(before, after)
+        if old.returncode:
+            continue
+        if gaps is not None and references_only(path, before, after, gaps):
+            print(feature)
+            continue
+        if feature in known_failures:
+            continue
+        for marker in re.findall(r"^# known failure: (.+)", before, re.M):
+            cleared.append((feature, marker.split("|", 1)[-1].strip()))
+        if edits := navigation_edits(before, after):
+            navigation[feature] = edits
+        elif "maestro.sh flow " in after:
+            drivers.append(feature)
+
+    (work / "edits").write_text(json.dumps(dict(navigation=navigation, drivers=drivers, cleared=cleared, rewritten=rewritten)))
+
+
+def covered_navigation(edits, selected, shared):
+    if not edits["navigation"]:
+        return
+    drivers = {feature: (skill / "features" / (feature + ".sh")).read_text()
+               for feature in edits["drivers"] if feature in selected}
+    for feature, changes in edits["navigation"].items():
+        if feature in selected or feature in shared:
+            continue
+        owners = [next((name for name, text in drivers.items() if shows_navigation(text, edit)), None)
+                  for edit in changes]
+        if all(owners):
+            yield feature, ", ".join(sorted(set(owners)))
 
 
 def definition(lines, start):
@@ -586,6 +686,7 @@ if sys.argv[1] == "--changes":
 
 direct = collections.defaultdict(set)
 rerun_all = sys.argv[3:] == ["all"]
+recipe_edits = json.loads(pathlib.Path(sys.argv[2]).read_text()) if len(sys.argv) > 2 and not rerun_all else {}
 closeness = collections.Counter()
 callers = collections.defaultdict(list)
 edited = {}
@@ -649,7 +750,12 @@ for path, name in scope_lines:
 
 corroborated = {check for check, count in links.items() if count > 1}
 for (path, name), checks in scope_checks.items():
-    selected = select_scope(name, scope_lines[path, name], checks, corroborated)
+    rewritten = collections.defaultdict(set)
+    for feature, group in checks.items():
+        for text, step in group:
+            if text in recipe_edits.get("rewritten", {}).get(feature, ()):
+                rewritten[feature].add(text)
+    selected = select_scope(name, scope_lines[path, name], checks, corroborated, rewritten)
     for feature in checks:
         target = direct if feature in selected else shared
         target[feature].add(label(path, name))
@@ -730,9 +836,10 @@ while frontier:
 for feature in sorted(shared.keys() - direct.keys()):
     print("shared", feature, ", ".join(sorted(shared[feature])), ", ".join(sorted(linked_steps[feature])), sep="\t")
 
-if len(sys.argv) > 2:
-    for row in pathlib.Path(sys.argv[2]).read_text().splitlines():
-        feature, step = row.split("\t", 1)
+if recipe_edits:
+    for feature, owners in covered_navigation(recipe_edits, direct, shared):
+        print("navigation", feature, owners, sep="\t")
+    for feature, step in recipe_edits["cleared"]:
         if step not in linked_steps[feature]:
             print("unlinked", feature, step, sep="\t")
 
