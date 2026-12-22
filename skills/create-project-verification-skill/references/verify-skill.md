@@ -86,14 +86,23 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    - new or edited recipes, except validated changes only to source references in
      `# expects:` and paths in `# touches:`. Repair missing files and functions
      reported by `affected`, including references left behind by a rename, then retry;
-   - the features that check the edited code. For each changed line, `verify affected`
-     finds the function, handler, component or query the line sits in. A feature checks
-     that code when one of its `# expects:` lines cites it, or a legacy line cites its unit test.
-     Drive every direct match. Word overlap only orders the matches.
+   - features with a driven `# expects:` citation of an edited scope or its unit
+     test. Removed lines use the scope in the base revision. Added lines use the
+     current code. Word overlap only orders the matches;
+   - a cited caller that uses a changed local binding with no citation of its own,
+     or uses a changed symbol named after its file. The recipe must list both files
+     in `# touches:`. A citation in the dependency file takes precedence over an
+     inferred link across files;
+   - features that list the edited file and cover a route matching an edited path
+     literal, including multi-segment suffixes, or that list a changed asset and
+     cite its filename as a source name.
 
+   If a cleared failure has no citation of the fix at that step, add the missing
+   producer to the step's expectation and repeat the dry run. For a fix outside
+   the checkouts or a stale marker, report why there is no local producer.
    Reuse a pass when its inputs and saved evidence match.
 4. Choose additional features from the dry run for the same final command.
-   - **One use from the edited code.** These features cite code that calls the edited
+   - **Other callers.** These features cite code that calls the edited
      code directly. Each comes with that caller, and under it up to four behaviors it
      checks. Most of them only pass through the edited code. Drive one only when a
      behavior under it is a result your change alters, such as the refusal a changed
@@ -145,8 +154,9 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   `verify up` prints the launch output of each copy that did not start, and the errors its
   app logged meanwhile (`bin/server-errors.sh`).
 - `verify affected [--dry] [--base <ref>] [--include <feature>]`: drive new and changed recipes except
-  validated reference corrections, plus all direct checks and named additions.
-  It lists and skips features that passed with matching inputs and evidence. It lists the features left for you to judge, as
+  validated reference corrections, plus the source matches above and named additions.
+  It skips features that passed with matching inputs and evidence. The dry run names the
+  steps citing edited code. The runner drives complete recipes. Review the other candidates as
   [Check a change](#check-a-change) describes. `--dry` only lists and drives nothing, so
   it never checks a change. `--base <ref>` compares against another ref. It exits 1 while
   the change adds entry points or actions no recipe covers.
@@ -277,8 +287,10 @@ that prove behavior, such as a second reload to check persistence.
     handler. State what the user does in the behavior. Include the relative path
     when filenames repeat. `verify affected` uses that reference to select recipes.
     Keep test names and documentation headings in temporary planning files only.
-  - A behavior that several functions produce cites each, joined with `, `
-    (`notes.py: add, store.py: save`).
+  - Cite each function that produces the result. If the step checks data saved
+    through the app and then displayed elsewhere, include the writer and the
+    reader (`notes.py: save; search.py: find`). When a step exposes a bug, cite
+    the function that caused it even if the screen lives elsewhere.
 - Each behavior gets one line, in the recipe whose step drives it. A recipe that only
   passes through a behavior another recipe drives writes no line for it: `verify uncovered`
   counts a line in any recipe.

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""reach <ranges file>: which features check the code a change edits. bin/verify affected calls it.
+"""reach <ranges file> [<cleared steps>]: which features check the code a change edits. bin/verify affected calls it.
 reach --citations: the '# expects:' lines that cite code the checkouts do not have. bin/verify lint calls it.
 
 The ranges file holds one changed line range per line, `<path>\t<first line>\t<lines>`, with paths as
-recipes name them. Prints one finding per line:
-  direct\t<feature>\t<file>: <scope>            an '# expects:' line cites the edited scope, or a unit test of it.
+recipes name them. A fourth field names the base commit for removed lines. Prints one finding per line:
+  direct\t<feature>\t<reason>\t<steps>          a cited scope, corroborated dependency, route or asset.
                                                 The features whose cited behaviors share most words with the edit
                                                 come first.
+  unlinked\t<feature>\t<step>                   cleared failure without a citation of the edited scope
   caller\t<feature>\t<file>: <scope>\t<path>\t<behaviors>\t<uses>
                                                 an '# expects:' line cites a scope that uses the edited one, <uses>
                                                 uses away, three at most; <path> is the shortest way back to the edit,
@@ -95,6 +96,12 @@ def read(prefix, path):
         except OSError:
             texts[prefix, path] = []
     return texts[prefix, path]
+
+
+@functools.cache
+def previous(prefix, path, revision):
+    return subprocess.check_output(["git", "-C", roots[prefix], "show", f"{revision}:{path}"],
+                                   text=True, errors="replace").split("\n")
 
 
 def grep(option, word):
@@ -238,11 +245,16 @@ touches = collections.defaultdict(set)
 cites = collections.defaultdict(lambda: collections.defaultdict(set))
 behaviors = collections.defaultdict(list)
 citations = []
+step_labels = collections.defaultdict(lambda: collections.defaultdict(set))
+assets = collections.defaultdict(set)
+routes = collections.defaultdict(set)
 for recipe in sorted((skill / "features").glob("*.sh")):
     for line in recipe.read_text(errors="replace").splitlines():
         if line.startswith("# touches:"):
             for path in line[10:].split():
                 touches[path].add(recipe.stem)
+        if line.startswith("# covers:"):
+            routes[recipe.stem].update(re.findall(r"(?:^|\s)(/[^,\s]+)", line))
         found = reference(line)
         if not found or ": " not in found.group(1):
             continue
@@ -253,9 +265,12 @@ for recipe in sorted((skill / "features").glob("*.sh")):
         cites[file_part.strip()][re.sub(r"\(\)$", "", cited.strip())].add(recipe.stem)
         for file, name in sources(found.group(1)):
             cites[file][name].add(recipe.stem)
+            step_labels[recipe.stem][file, name].update(line[found.end():].strip().split(", "))
+            assets[name].add(recipe.stem)
         behaviors[recipe.stem].append((line[10:found.start()].strip(), pathlib.Path(file_part.strip()).name, cited.strip()))
 
 
+@functools.cache
 def cited_in(path):
     """name -> features, from the citations whose file part is this path or its end."""
     merged = collections.defaultdict(set)
@@ -264,6 +279,15 @@ def cited_in(path):
             for name, features in by_name.items():
                 merged[name] |= features
     return merged
+
+
+def listed_dependency(feature, source, name, caller):
+    if feature not in touches.get(source, ()) or feature not in touches.get(caller, ()):
+        return False
+    cited = cited_in(source)
+    if source == caller:
+        return name not in cited and name != pathlib.Path(source).stem
+    return name == pathlib.Path(source).stem and not any(feature in group for group in cited.values())
 
 
 def scope_of(lines, index, cited, edited_line):
@@ -367,12 +391,7 @@ def recipe_body(text):
     return "\n".join(lines) + separator + commands
 
 
-def references_only(path, base, gaps):
-    old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
-    if old.returncode:
-        return False
-    before = old.stdout.decode()
-    after = (root / path).read_bytes().decode()
+def references_only(path, before, after, gaps):
     if before == after or recipe_body(before) != recipe_body(after):
         return False
     for old_line, line in zip(before.splitlines(), after.splitlines()):
@@ -414,12 +433,19 @@ def check_changes(work, base):
         print(*issue, sep="\t", file=sys.stderr)
     if broken:
         sys.exit("verify: repair broken recipe references before running affected features")
-    if not edited or not (work / "uncovered").exists():
-        return
-    gaps = [line.split("\t", 2) for line in (work / "uncovered").read_text().splitlines()]
-    for feature, path in edited.items():
-        if references_only(path, base, gaps):
-            print(feature)
+    uncovered = work / "uncovered"
+    gaps = [line.split("\t", 2) for line in uncovered.read_text().splitlines()] if uncovered.exists() else None
+    with (work / "cleared").open("w") as cleared:
+        for feature, path in edited.items():
+            old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
+            if old.returncode:
+                continue
+            before, after = old.stdout.decode(), (root / path).read_bytes().decode()
+            if gaps is not None and references_only(path, before, after, gaps):
+                print(feature)
+            if not re.search(r"^# known failure:", after, re.M):
+                for marker in re.findall(r"^# known failure: (.+)", before, re.M):
+                    print(feature, marker.split("|", 1)[-1].strip(), sep="\t", file=cleared)
 
 
 def definition(lines, start):
@@ -522,28 +548,38 @@ edited = {}
 edit_words = collections.defaultdict(set)
 reached = set()
 changed_files = []
+matched = collections.defaultdict(set)
+route_changes = collections.defaultdict(set)
 for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
     if not line.strip():
         continue
-    listed_path, first, count = line.split("\t")
+    listed_path, first, count, *revision = line.split("\t")
     prefix, path = split(listed_path)
     if listed_path not in changed_files:
         changed_files.append(listed_path)
-    if path.endswith(PROSE) or TESTS.search(path):
+    if TESTS.search(path):
         continue
     cited = cited_in(listed_path)
-    if not cited and pathlib.Path(path).suffix not in CODE:
-        continue
-    lines = read(prefix, path)
+    if pathlib.Path(path).suffix not in CODE:
+        for feature in assets.get(pathlib.Path(path).name, set()) & touches.get(listed_path, set()):
+            direct[feature].add(listed_path)
+        if path.endswith(PROSE) or not cited:
+            continue
+    lines = previous(prefix, path, *revision) if revision else read(prefix, path)
     for index in range(int(first) - 1, min(int(first) - 1 + int(count), len(lines))):
         text = lines[index]
         if not text.strip() or COMMENT.match(text) or IMPORT.match(text):
             continue
+        for literal in STRING.findall(text):
+            route = literal[1:-1]
+            if route.startswith("/") and re.search(r"[a-zA-Z]", route):
+                route_changes[listed_path].add(route)
         name, definition = scope_of(lines, index, cited, True)
         definition = name or definition
         key = (prefix, path, definition)
         if name:
             reached.add(key)
+            matched[name].add(listed_path)
             for feature in cited[name]:
                 direct[feature].add(label(path, name))
                 closeness[feature] += sum(1 / spread[word] for checked, file, at in behaviors[feature]
@@ -551,6 +587,12 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         if definition and pathlib.Path(path).suffix in CODE:
             edited.setdefault(key, label(path, definition))
             edit_words[key] |= stems(text) | stems(definition)
+
+for path, changes in route_changes.items():
+    for feature in touches.get(path, ()):
+        for route in routes.get(feature, ()):
+            if route in changes or any(change.count("/") > 1 and route.endswith(change) for change in changes):
+                direct[feature].add(f"{path} (route {route})")
 
 trail = dict(edited)
 origin = {key: key for key in edited}
@@ -606,6 +648,8 @@ while frontier:
             for feature in cited[user]:
                 if TESTS.search(file) and steps == 1:
                     direct[feature].add(here)
+                elif steps == 1 and other == prefix and listed_dependency(feature, prefix + path, name, other + file):
+                    direct[feature].add(f"{label(file, user)} uses {here} (listed dependency)")
                 else:
                     callers[feature].append((steps, label(file, user), here, *evidence(feature, file, user, edit_words[source])))
             continue
@@ -616,8 +660,20 @@ while frontier:
             trail[key], origin[key] = f"{label(file, definition)} uses {here}", source
             frontier.append((key, steps + 1))
 
+linked_steps = collections.defaultdict(set)
+for feature, references in step_labels.items():
+    for (file, name), labels in references.items():
+        if any(matches(path, file) for path in matched.get(name, ())):
+            linked_steps[feature].update(labels)
+
+if len(sys.argv) > 2:
+    for row in pathlib.Path(sys.argv[2]).read_text().splitlines():
+        feature, step = row.split("\t", 1)
+        if step not in linked_steps[feature]:
+            print("unlinked", feature, step, sep="\t")
+
 for feature, why in sorted(direct.items(), key=lambda item: (-closeness[item[0]], item[0])):
-    print("direct", feature, ", ".join(sorted(why)), sep="\t")
+    print("direct", feature, ", ".join(sorted(why)), ", ".join(sorted(linked_steps[feature])), sep="\t")
 shortest = {feature: min(found) for feature, found in callers.items() if feature not in direct}
 for feature, (steps, user, path, _, checked) in sorted(shortest.items(), key=lambda item: (item[1][3], item[0])):
     print("caller", feature, user, path, checked, steps, sep="\t")
