@@ -321,9 +321,11 @@ A timing hint alone never requires a launch, a recipe edit or a PR.
    tied to the step and function that proves it. Share navigation and setup
    selectors in project helpers. Keep one real setup path. Use existing
    isolated fixtures to reach later states directly.
-4. Combine adjacent Maestro commands into a flow until a fixture change or
-   external assertion needs the shell. Preserve screenshots and failure
-   locations. Reuse sessions only for the same actor when sign-in is outside
+4. For Maestro, inspect the `maestro_batch` lint hints and the slowest recipes.
+   Convert consecutive standalone flows using "Android batches" in the new
+   `SKILL.md`. Keep each step, intent, check and screenshot in order. Leave
+   shell commands in place and keep separate calls wherever state must reset.
+   Reuse sessions only for the same actor when sign-in is outside
    the behavior. Replace arbitrary waits with observable results. Use the
    project's approved timer controls or seed a nearly expired record when
    the app uses its timestamp. Prove both sides of the boundary. Keep real

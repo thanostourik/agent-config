@@ -77,6 +77,12 @@ is part of active time. Queue waits are separate. Compare the same passing recip
 under similar load. Timing reports omit command arguments and step text. Performance
 hints from `verify lint` are advisory.
 
+Android recipes can run consecutive named steps in one Maestro launch with
+[`maestro_batch`](../skills/create-project-verification-skill/references/verify-skill.md#android-batches).
+Each step keeps its own assertions, timing and failure report. Upgrades install
+the helper and flag candidates in `verify lint`. Existing `maestro.sh flow`
+calls still run individually until the recipe is converted.
+
 On Linux, upgraded runners sharing a runtime directory coordinate through file locks,
 even across PID namespaces. Each drive keeps its own limit from `--jobs`, the project's
 `jobs` file or the machine's core count, in that order. The shared queue gives drives
