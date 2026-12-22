@@ -4,7 +4,7 @@
 #                           a second up restarts the app, unless every file changed since the last one is a recipe or under a folder the skill's reloads file lists
 # verify down               remove the run's environment and its lanes (cleanup.sh)
 #                           the main copy runs the app on its dev server; VERIFY_APP=build at the first up runs the production build; all and lanes always run the production build
-# verify affected [--dry]   select features from recipe and source changes against the default branch, skipping repeated Maestro navigation and matching passes; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
+# verify affected [--dry]   select features from recipe and source changes against the default branch, skipping repeated setup or Maestro navigation and matching passes; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
 # verify all [--failed]     drive every feature on the production build: it brings the run up on it, first removing a run on the dev server
 #                           --failed drives only the features the last all did not pass, plus those whose recipe changed since
 # verify <feature>...       drive those features; before a feature with '# needs: <part>' it runs bin/start-<part>.sh, outside the feature's deadline
@@ -305,7 +305,7 @@ select_affected() {
     "$skill/bin/reach" "$work/ranges" "$work/edits" "$command" > "$work/reach" || return 1
   fi
   awk -F '\t' '$1 == "direct" { print $2 }' "$work/reach" > "$work/checks"
-  awk -F '\t' 'FILENAME == ARGV[1] { if ($1 == "navigation") skip[$2]; next } !($1 in skip)' "$work/reach" "$work/affected" > "$work/required"
+  awk -F '\t' 'FILENAME == ARGV[1] { if ($1 == "repeated") skip[$2]; next } !($1 in skip)' "$work/reach" "$work/affected" > "$work/required"
   mv "$work/required" "$work/affected"
   if [[ -s "$work/affected" ]]; then
     echo "Changed recipes:"
@@ -326,8 +326,8 @@ select_affected() {
   fi
   [[ ! -s "$work/include" ]] || echo "Explicitly included: $(sort -u "$work/include" | paste -sd ' ')"
   cat "$work/affected" "$work/checks" "$work/include" | awk '!seen[$0]++' > "$work/driven"
-  awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "navigation" && !($2 in driven) {
-    print "Navigation edit only, skipped " $2 " (navigation checked by " $3 ")"
+  awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "repeated" && !($2 in driven) {
+    print "Skipped " $2 " (" $3 ")"
   }' "$work/driven" "$work/reach"
   awk -F '\t' -v dry="$dry" 'FILENAME == ARGV[1] { driven[$0]; next }
     $1 == "shared" && !($2 in driven) {

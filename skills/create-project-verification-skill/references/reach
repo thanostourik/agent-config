@@ -8,7 +8,7 @@ recipes name them. A fourth field names the base commit for removed lines. Print
                                                 The features whose cited behaviors share most words with the edit
                                                 come first.
   shared\t<feature>\t<reason>\t<steps>          shared scope without a matching change to this behavior
-  navigation\t<feature>\t<drivers>             navigation also exercised by other selected checks
+  repeated\t<feature>\t<reason>                setup or navigation repeated in another selected recipe
   unlinked\t<feature>\t<step>                   cleared failure without a citation of the edited scope
   caller\t<feature>\t<file>: <scope>\t<path>\t<behaviors>\t<uses>
                                                 an '# expects:' line cites a scope that uses the edited one, <uses>
@@ -314,6 +314,49 @@ def terms(text):
     return set(re.findall("[a-z]{3,}", words)) - COMMON - KEYWORDS
 
 
+def phrase(text):
+    text = re.sub(r"([A-Z])([A-Z][a-z])", r"\1 \2", text)
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+@functools.cache
+def step_commands(feature):
+    commands = {}
+    text = (skill / "features" / (feature + ".sh")).read_text()
+    for line in text.splitlines():
+        if line.startswith("step "):
+            title = re.match(r'^step "([^"]+)"', line)
+            if not title or title[1] in commands:
+                return {}
+            current = commands[title[1]] = []
+        elif commands and line.strip() and not line.lstrip().startswith("#"):
+            current.append(phrase(line))
+    return commands
+
+
+def matching_steps(sides, checks):
+    """Use a whole changed identifier to distinguish a single edit in shared code."""
+    if any(len(side) > 1 for side in sides):
+        return {}
+    before, after = (set(re.findall(r"\b[^\W\d]\w*\b", " ".join(side))) for side in sides)
+    phrases = {key for key in map(phrase, before ^ after) if " " in key}
+    if not phrases:
+        return {}
+    matches = {}
+    for feature, group in checks.items():
+        commands = step_commands(feature)
+        steps = {step for _, titles in group for step in titles.split(", ")}
+        if not all(commands.get(step) for step in steps):
+            return {}
+        for text, titles in group:
+            for step in titles.split(", "):
+                lines = [phrase(text), phrase(step), *commands[step]]
+                if any(f" {key} " in f" {line} " for key in phrases for line in lines):
+                    matches.setdefault(feature, set()).add(step)
+    return matches
+
+
 def select_scope(name, sides, checks, corroborated, rewritten):
     """Prefer evidence in edited code, then changed expectations for this same scope."""
     if len(checks) < 2 or not all(checks.values()) or rerun_all:
@@ -331,7 +374,12 @@ def select_scope(name, sides, checks, corroborated, rewritten):
                for feature in candidates for check in words[feature] for line in lines):
         anchors = [terms(text) - terms(name) for group in rewritten.values() for text in group]
         if not any(anchor & changed for anchor in anchors):
-            return set(checks)
+            matches = matching_steps(sides, checks)
+            if not matches:
+                return set(checks)
+            for feature, steps in matches.items():
+                direct[feature].add("identifier matched in " + ", ".join(sorted(steps)))
+            return matches.keys() | candidates | (known_failures & checks.keys())
         candidates = set(rewritten)
     else:
         anchors = [terms(text + " " + step) - terms(name) for feature, group in checks.items()
@@ -540,6 +588,21 @@ def changed_expectations(before, after):
     return sorted(set(descriptions(after)) - set(descriptions(before)))
 
 
+def setup_changes(before, after):
+    a, b = before.splitlines(), after.splitlines()
+    if len(a) != len(b):
+        return []
+    return [(old, new) for old, new in zip(a, b) if old != new]
+
+
+def recipe_parts(text):
+    header, _, commands = text.partition("\n\n")
+    step = re.search(r"^step ", commands, re.M)
+    if not step:
+        return header, "", ""
+    return header, commands[:step.start()], commands[step.start():]
+
+
 def check_changes(work, base):
     changed = set((work / "changed").read_text().splitlines())
     edited = {pathlib.Path(path).stem: path for path in changed
@@ -556,6 +619,7 @@ def check_changes(work, base):
     uncovered = work / "uncovered"
     gaps = [line.split("\t", 2) for line in uncovered.read_text().splitlines()] if uncovered.exists() else None
     navigation, drivers, cleared, rewritten = {}, [], [], {}
+    setup, setup_only_edits = {}, []
     for feature, path in sorted(edited.items()):
         old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
         before, after = old.stdout.decode(), (root / path).read_bytes().decode()
@@ -569,12 +633,35 @@ def check_changes(work, base):
             continue
         for marker in re.findall(r"^# known failure: (.+)", before, re.M):
             cleared.append((feature, marker.split("|", 1)[-1].strip()))
+        header, start, steps = recipe_parts(after)
+        old_header, old_start, old_steps = recipe_parts(before)
+        if substitutions := setup_changes(old_start, start):
+            setup[feature] = substitutions
+            if steps and "# expects:" in header and (header, steps) == (old_header, old_steps):
+                setup_only_edits.append(feature)
         if edits := navigation_edits(before, after):
             navigation[feature] = edits
         elif "maestro.sh flow " in after:
             drivers.append(feature)
 
-    (work / "edits").write_text(json.dumps(dict(navigation=navigation, drivers=drivers, cleared=cleared, rewritten=rewritten)))
+    changes = dict(navigation=navigation, drivers=drivers, cleared=cleared, rewritten=rewritten,
+                   setup=setup, setup_only=setup_only_edits)
+    (work / "edits").write_text(json.dumps(changes))
+
+
+def repeated_setup(edits, selected, shared):
+    setup = edits["setup"]
+    for feature in edits["setup_only"]:
+        if feature in selected or feature in shared:
+            continue
+        paths = listed_paths[feature].intersection(changed_files)
+        for driver in sorted(selected.keys() & setup.keys()):
+            if not paths.intersection(listed_paths[driver]):
+                continue
+            substitutions = iter(setup[driver])
+            if all(change in substitutions for change in setup[feature]):
+                yield feature, driver
+                break
 
 
 def covered_navigation(edits, selected, shared):
@@ -837,8 +924,10 @@ for feature in sorted(shared.keys() - direct.keys()):
     print("shared", feature, ", ".join(sorted(shared[feature])), ", ".join(sorted(linked_steps[feature])), sep="\t")
 
 if recipe_edits:
+    for feature, driver in repeated_setup(recipe_edits, direct, shared):
+        print("repeated", feature, "setup edits repeated in " + driver, sep="\t")
     for feature, owners in covered_navigation(recipe_edits, direct, shared):
-        print("navigation", feature, owners, sep="\t")
+        print("repeated", feature, "navigation checked by " + owners, sep="\t")
     for feature, step in recipe_edits["cleared"]:
         if step not in linked_steps[feature]:
             print("unlinked", feature, step, sep="\t")

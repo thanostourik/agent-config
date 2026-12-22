@@ -83,8 +83,8 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    Run `verify affected` once. It checks what is
    near the change, and prints each feature's summary line as soon as that feature
    finishes, as `[<done>/<total>] <line>`. It drives:
-   - new or edited recipes, except validated reference corrections and the
-     repeated Maestro navigation described below. Repair missing files and
+   - new or edited recipes, except validated reference corrections, repeated
+     setup and repeated Maestro navigation as described below. Repair missing files and
      functions reported by `affected`, including stale references after a rename;
    - recipes with a driven `# expects:` citation of an edited scope. Removed lines
      use the base revision, added lines the current code. When files share a name,
@@ -102,15 +102,28 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    A deleted line of plain text cannot establish that match. If the code gives
    no such match, the runner looks for a new or reworded expectation citing that
    scope in a recipe whose commands changed. Its wording must overlap the edit.
-   It keeps related checks sharing two words, known failures and independent
-   matches. With neither signal it keeps every check of that scope.
+   If neither matches and each side has at most one edited line, the runner
+   looks for a whole changed identifier in the cited expectation, step title
+   or commands. For example, `saveDraft` matches `save_draft` in that step.
+   It keeps checks that share a distinctive changed word, too. Missing or
+   ambiguous step boundaries prevent this last shortcut. Without a match
+   it keeps all checks of the scope. Known failures and independent matches
+   always count.
+
+   **Repeated setup.** A recipe can be skipped if only lines before its
+   first step changed, its header is unchanged and another recipe selected
+   by source changes repeats each exact line replacement in order. Both
+   must list a common changed file. A citation of changed code, a known
+   failure or a change to any step keeps the recipe in the run.
 
    **Repeated Maestro navigation.** A change confined to static taps, waits and
    scrolling can skip a whole recipe when other edited recipes selected by the
    code already check the same navigation labels in order. The dry run names
    those recipes. Changed expectations, assertions, fixtures, known failures
-   and direct source matches still run. Use `--include` when a skipped recipe
-   needs to exercise a distinct state. A skipped recipe gets no new proof.
+   and direct source matches still run.
+
+   Use `--include` when a skipped recipe needs to exercise a distinct state.
+   A skipped recipe gets no new proof.
 
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside
