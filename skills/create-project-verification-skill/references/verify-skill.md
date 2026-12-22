@@ -86,16 +86,26 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    - new or edited recipes, except validated changes only to source references in
      `# expects:` and paths in `# touches:`. Repair missing files and functions
      reported by `affected`, including references left behind by a rename, then retry;
-   - features with a driven `# expects:` citation of an edited scope or its unit
-     test. Removed lines use the scope in the base revision. Added lines use the
-     current code. Word overlap only orders the matches;
-   - a cited caller that uses a changed local binding with no citation of its own,
-     or uses a changed symbol named after its file. The recipe must list both files
-     in `# touches:`. A citation in the dependency file takes precedence over an
-     inferred link across files;
-   - features that list the edited file and cover a route matching an edited path
-     literal, including multi-segment suffixes, or that list a changed asset and
-     cite its filename as a source name.
+   - recipes with a driven `# expects:` citation of an edited scope. Removed lines
+     use the base revision, added lines the current code. When files share a name,
+     the paths in `# touches:` disambiguate them. A cited unit test must use the
+     edited symbol and the recipe must list its source file;
+   - cited callers that pass an uncited local binding as a JSX prop, render a
+     component or call a hook named after its file. The recipe must list both
+     files. Direct citations take precedence over inferred links;
+   - recipes that list the edited file and cover a route matching a standalone
+     path literal, including multi-segment suffixes, or that list a changed
+     asset and cite its filename as a source name.
+
+   **Shared code.** If several recipes cite the same edited scope, the runner
+   compares each expectation and its step labels with the edited lines. It ignores
+   common words and the scope name. It narrows the list only when two distinct
+   words match one line and at least one comes from an added or removed token.
+   It keeps every recipe matching a changed word, known failures and recipes
+   sharing two words with an expectation that cites multiple edited scopes.
+   A match elsewhere still selects the recipe. Otherwise the dry run lists the
+   skipped steps under shared code. Use `--include` for a known effect the wording
+   misses. A skipped recipe has no new proof.
 
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside

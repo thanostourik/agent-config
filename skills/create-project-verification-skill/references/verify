@@ -232,8 +232,9 @@ features_using() {
 ranges_in() {
   local merge path
   merge=$(merge_base "$1") || return 1
-  git -C "$1" -c core.quotePath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --no-renames --no-ext-diff --no-textconv --no-color -U0 "$merge" | awk -v prefix="$2" -v base="$merge" '
+  git -C "$1" -c core.quotePath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --find-renames --no-ext-diff --no-textconv --no-color -U0 "$merge" | awk -v prefix="$2" -v base="$merge" '
     /^diff --git / { header = 1 }
+    header && /^rename (from|to) / { sub(/^rename (from|to) /, ""); print prefix $0 "\t1\t0"; next }
     header && /^--- / { old = substr($0, 7); sub(/\t$/, "", old) }
     header && /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); header = 0 }
     /^@@ / {
@@ -302,7 +303,7 @@ select_affected() {
   sort -u -o "$work/affected" "$work/affected"
   if [[ -s "$work/sources" || -s "$work/cleared" ]]; then
     source_ranges > "$work/ranges" || return 1
-    "$skill/bin/reach" "$work/ranges" "$work/cleared" > "$work/reach" || return 1
+    "$skill/bin/reach" "$work/ranges" "$work/cleared" "$command" > "$work/reach" || return 1
   fi
   awk -F '\t' '$1 == "direct" { print $2 }' "$work/reach" > "$work/checks"
   if [[ -s "$work/affected" ]]; then
@@ -324,6 +325,15 @@ select_affected() {
   fi
   [[ ! -s "$work/include" ]] || echo "Explicitly included: $(sort -u "$work/include" | paste -sd ' ')"
   cat "$work/affected" "$work/checks" "$work/include" | awk '!seen[$0]++' > "$work/driven"
+  awk -F '\t' -v dry="$dry" 'FILENAME == ARGV[1] { driven[$0]; next }
+    $1 == "shared" && !($2 in driven) {
+      print "  " $2 ": " $3
+      if (dry && $4) print "      cited by steps: " $4
+    }' "$work/driven" "$work/reach" > "$work/lines"
+  if [[ -s "$work/lines" ]]; then
+    echo "Shared code without matching words in the change (skipped, use --include to drive):"
+    cat "$work/lines"
+  fi
   awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "caller" && $6 == 1 && !($2 in driven) { print "  " $2 ": " $3 " uses " $4; count = split($5, checks, " [|] "); for (i = 1; i <= count; i++) print "      checks: " checks[i] }' "$work/driven" "$work/reach" > "$work/lines"
   if [[ -s "$work/lines" ]]; then
     echo "One use from the edited code, not driven (closest to the edit first; drive a feature only when a line under it is a result your change alters):"

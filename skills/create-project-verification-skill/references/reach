@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""reach <ranges file> [<cleared steps>]: which features check the code a change edits. bin/verify affected calls it.
+"""reach <ranges file> [<cleared steps> [affected|all]]: which features check the code a change edits. bin/verify affected calls it.
 reach --citations: the '# expects:' lines that cite code the checkouts do not have. bin/verify lint calls it.
 
 The ranges file holds one changed line range per line, `<path>\t<first line>\t<lines>`, with paths as
@@ -7,6 +7,7 @@ recipes name them. A fourth field names the base commit for removed lines. Print
   direct\t<feature>\t<reason>\t<steps>          a cited scope, corroborated dependency, route or asset.
                                                 The features whose cited behaviors share most words with the edit
                                                 come first.
+  shared\t<feature>\t<reason>\t<steps>          shared scope without a matching change to this behavior
   unlinked\t<feature>\t<step>                   cleared failure without a citation of the edited scope
   caller\t<feature>\t<file>: <scope>\t<path>\t<behaviors>\t<uses>
                                                 an '# expects:' line cites a scope that uses the edited one, <uses>
@@ -242,10 +243,12 @@ def reference(line):
 
 
 touches = collections.defaultdict(set)
+listed_paths = collections.defaultdict(set)
 cites = collections.defaultdict(lambda: collections.defaultdict(set))
 behaviors = collections.defaultdict(list)
 citations = []
-step_labels = collections.defaultdict(lambda: collections.defaultdict(set))
+expectations = collections.defaultdict(lambda: collections.defaultdict(set))
+known_failures = set()
 assets = collections.defaultdict(set)
 routes = collections.defaultdict(set)
 for recipe in sorted((skill / "features").glob("*.sh")):
@@ -253,6 +256,9 @@ for recipe in sorted((skill / "features").glob("*.sh")):
         if line.startswith("# touches:"):
             for path in line[10:].split():
                 touches[path].add(recipe.stem)
+                listed_paths[recipe.stem].add(path)
+        if line.startswith("# known failure:"):
+            known_failures.add(recipe.stem)
         if line.startswith("# covers:"):
             routes[recipe.stem].update(re.findall(r"(?:^|\s)(/[^,\s]+)", line))
         found = reference(line)
@@ -263,9 +269,10 @@ for recipe in sorted((skill / "features").glob("*.sh")):
             continue
         file_part, cited = found.group(1).split(": ", 1)
         cites[file_part.strip()][re.sub(r"\(\)$", "", cited.strip())].add(recipe.stem)
+        check = line[10:found.start()].strip(), line[found.end():].strip()
         for file, name in sources(found.group(1)):
             cites[file][name].add(recipe.stem)
-            step_labels[recipe.stem][file, name].update(line[found.end():].strip().split(", "))
+            expectations[recipe.stem][file, name].add(check)
             assets[name].add(recipe.stem)
         behaviors[recipe.stem].append((line[10:found.start()].strip(), pathlib.Path(file_part.strip()).name, cited.strip()))
 
@@ -277,17 +284,53 @@ def cited_in(path):
     for file_part, by_name in cites.items():
         if matches(path, file_part):
             for name, features in by_name.items():
-                merged[name] |= features
+                for feature in features:
+                    listed = listed_paths[feature]
+                    if path in listed or not any(matches(other, file_part) for other in listed):
+                        merged[name].add(feature)
     return merged
 
 
-def listed_dependency(feature, source, name, caller):
+def listed_dependency(feature, source, name, caller, line):
+    if pathlib.Path(caller).suffix not in {".tsx", ".jsx", ".js", ".ts"}:
+        return False
     if feature not in touches.get(source, ()) or feature not in touches.get(caller, ()):
         return False
     cited = cited_in(source)
+    symbol = re.escape(name)
     if source == caller:
-        return name not in cited and name != pathlib.Path(source).stem
-    return name == pathlib.Path(source).stem and not any(feature in group for group in cited.values())
+        return name not in cited and re.search(r"\b\w+\s*=\s*\{\s*" + symbol + r"\s*\}", line)
+    if name != pathlib.Path(source).stem or any(feature in group for group in cited.values()):
+        return False
+    return re.search(r"(?<![\w$])<" + symbol + r"(?=[\s/>])", line) or (
+        re.match(r"use[A-Z]", name) and re.search(r"\b" + symbol + r"\s*\(", line))
+
+
+def terms(text):
+    words = re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower()
+    return set(re.findall("[a-z]{3,}", words)) - COMMON - KEYWORDS
+
+
+def select_scope(name, sides, checks, corroborated):
+    """Narrow a shared scope only when one expectation matches a change and its context on the same line."""
+    if len(checks) < 2 or not all(checks.values()) or rerun_all:
+        return set(checks)
+    words = {feature: [terms(text + " " + step) for text, step in group] for feature, group in checks.items()}
+    common = terms(name) | set.intersection(*(set().union(*group) for group in words.values()))
+    before, after = (set(re.findall(r"[a-zA-Z_]+", " ".join(lines))) for lines in sides)
+    changed = terms(" ".join(before ^ after)) - common
+    if not changed:
+        return set(checks)
+    lines = [terms(line) - common for side in sides for line in side]
+    candidates = {feature for feature, group in words.items() if any(check & changed for check in group)}
+    if not any(len(check & line) > 1 and check & line & changed
+               for feature in candidates for check in words[feature] for line in lines):
+        return set(checks)
+    anchors = [terms(text + " " + step) - terms(name) for feature, group in checks.items()
+               for text, step in group if (feature, text, step) in corroborated]
+    related = {feature for feature, group in words.items()
+               if any(len(check & anchor) > 1 for check in group for anchor in anchors)}
+    return candidates | related | (known_failures & checks.keys())
 
 
 def scope_of(lines, index, cited, edited_line):
@@ -305,7 +348,7 @@ def scope_of(lines, index, cited, edited_line):
         literal = bool(CONTROL.match(text)) or (position == 0 and not own)
         hits = [name for name in cited if names(name, text, literal)]
         if hits and not (literal and len(hits) > 1):
-            return max(hits, key=len), None
+            return max(hits, key=lambda hit: (len(hit), hit)), None
         if literal or definition is not None or (position == 0 and not member):
             continue
         definition = False if CONTAINER.search(text) else defined_name(text, member=position == 0) or None
@@ -542,13 +585,15 @@ if sys.argv[1] == "--changes":
 
 
 direct = collections.defaultdict(set)
+rerun_all = sys.argv[3:] == ["all"]
 closeness = collections.Counter()
 callers = collections.defaultdict(list)
 edited = {}
 edit_words = collections.defaultdict(set)
 reached = set()
 changed_files = []
-matched = collections.defaultdict(set)
+scope_lines = collections.defaultdict(lambda: (set(), set()))
+shared = collections.defaultdict(set)
 route_changes = collections.defaultdict(set)
 for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
     if not line.strip():
@@ -570,8 +615,10 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         text = lines[index]
         if not text.strip() or COMMENT.match(text) or IMPORT.match(text):
             continue
-        for literal in STRING.findall(text):
-            route = literal[1:-1]
+        for literal in STRING.finditer(text):
+            if text[:literal.start()].rstrip().endswith("+") or text[literal.end():].lstrip().startswith("+"):
+                continue
+            route = literal[0][1:-1]
             if route.startswith("/") and re.search(r"[a-zA-Z]", route):
                 route_changes[listed_path].add(route)
         name, definition = scope_of(lines, index, cited, True)
@@ -579,14 +626,33 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         key = (prefix, path, definition)
         if name:
             reached.add(key)
-            matched[name].add(listed_path)
+            scope_lines[listed_path, name][0 if revision else 1].add(text)
             for feature in cited[name]:
-                direct[feature].add(label(path, name))
                 closeness[feature] += sum(1 / spread[word] for checked, file, at in behaviors[feature]
                                           if file == pathlib.Path(path).name and name in at for word in stems(checked) & stems(text))
         if definition and pathlib.Path(path).suffix in CODE:
             edited.setdefault(key, label(path, definition))
             edit_words[key] |= stems(text) | stems(definition)
+
+scope_checks = collections.defaultdict(lambda: collections.defaultdict(set))
+linked_steps = collections.defaultdict(set)
+links = collections.Counter()
+for path, name in scope_lines:
+    for feature in cited_in(path)[name]:
+        group = scope_checks[path, name][feature]
+        for (file, symbol), checks in expectations[feature].items():
+            if symbol == name and matches(path, file):
+                group.update(checks)
+        for text, step in group:
+            linked_steps[feature].update(step.split(", "))
+            links[feature, text, step] += 1
+
+corroborated = {check for check, count in links.items() if count > 1}
+for (path, name), checks in scope_checks.items():
+    selected = select_scope(name, scope_lines[path, name], checks, corroborated)
+    for feature in checks:
+        target = direct if feature in selected else shared
+        target[feature].add(label(path, name))
 
 for path, changes in route_changes.items():
     for feature in touches.get(path, ()):
@@ -646,9 +712,10 @@ while frontier:
         if user:
             reached.add(source)
             for feature in cited[user]:
-                if TESTS.search(file) and steps == 1:
+                if TESTS.search(file) and steps == 1 and (rerun_all or feature in touches.get(prefix + path, ())):
                     direct[feature].add(here)
-                elif steps == 1 and other == prefix and listed_dependency(feature, prefix + path, name, other + file):
+                elif (steps == 1 and other == prefix and (other + file, user) not in scope_lines
+                      and listed_dependency(feature, prefix + path, name, other + file, lines[index])):
                     direct[feature].add(f"{label(file, user)} uses {here} (listed dependency)")
                 else:
                     callers[feature].append((steps, label(file, user), here, *evidence(feature, file, user, edit_words[source])))
@@ -660,11 +727,8 @@ while frontier:
             trail[key], origin[key] = f"{label(file, definition)} uses {here}", source
             frontier.append((key, steps + 1))
 
-linked_steps = collections.defaultdict(set)
-for feature, references in step_labels.items():
-    for (file, name), labels in references.items():
-        if any(matches(path, file) for path in matched.get(name, ())):
-            linked_steps[feature].update(labels)
+for feature in sorted(shared.keys() - direct.keys()):
+    print("shared", feature, ", ".join(sorted(shared[feature])), ", ".join(sorted(linked_steps[feature])), sep="\t")
 
 if len(sys.argv) > 2:
     for row in pathlib.Path(sys.argv[2]).read_text().splitlines():
@@ -674,10 +738,10 @@ if len(sys.argv) > 2:
 
 for feature, why in sorted(direct.items(), key=lambda item: (-closeness[item[0]], item[0])):
     print("direct", feature, ", ".join(sorted(why)), ", ".join(sorted(linked_steps[feature])), sep="\t")
-shortest = {feature: min(found) for feature, found in callers.items() if feature not in direct}
+shortest = {feature: min(found) for feature, found in callers.items() if feature not in direct and feature not in shared}
 for feature, (steps, user, path, _, checked) in sorted(shortest.items(), key=lambda item: (item[1][3], item[0])):
     print("caller", feature, user, path, checked, steps, sep="\t")
-listing = {feature for path in changed_files for feature in touches.get(path, ())} - set(direct) - set(callers)
+listing = {feature for path in changed_files for feature in touches.get(path, ())} - set(direct) - set(shared) - set(callers)
 for feature in sorted(listing):
     print("listed" if behaviors[feature] else "blind", feature, sep="\t")
 quiet = [path for path in changed_files if not touches.get(path) and not TESTS.search(path) and not path.endswith(PROSE)
