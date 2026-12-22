@@ -327,7 +327,7 @@ select_affected() {
   [[ ! -s "$work/include" ]] || echo "Explicitly included: $(sort -u "$work/include" | paste -sd ' ')"
   cat "$work/affected" "$work/checks" "$work/include" | awk '!seen[$0]++' > "$work/driven"
   awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "navigation" && !($2 in driven) {
-    print "Navigation edit only, skipped " $2 " (navigation checked by " $3 ")"
+    print "Skipped " $2 " (" $3 ")"
   }' "$work/driven" "$work/reach"
   awk -F '\t' -v dry="$dry" 'FILENAME == ARGV[1] { driven[$0]; next }
     $1 == "shared" && !($2 in driven) {

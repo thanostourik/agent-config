@@ -84,7 +84,7 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    near the change, and prints each feature's summary line as soon as that feature
    finishes, as `[<done>/<total>] <line>`. It drives:
    - new or edited recipes, except validated reference corrections and the
-     repeated Maestro navigation described below. Repair missing files and
+     Maestro changes described below. Repair missing files and
      functions reported by `affected`, including stale references after a rename;
    - recipes with a driven `# expects:` citation of an edited scope. Removed lines
      use the base revision, added lines the current code. When files share a name,
@@ -103,14 +103,26 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    no such match, the runner looks for a new or reworded expectation citing that
    scope in a recipe whose commands changed. Its wording must overlap the edit.
    It keeps related checks sharing two words, known failures and independent
-   matches. With neither signal it keeps every check of that scope.
+   matches. With neither signal it normally keeps every check of that scope.
+
+   **Moved reads.** If a JavaScript or TypeScript helper disappears, the
+   original request may stay in place while an optional second read moves to
+   another screen. The runner looks for an edited recipe citing the destination
+   and a step citing the caller that explicitly checks the original GET path.
+   It keeps those checks and expectations naming the moved field. A changed
+   guard, ambiguous request path or missing assertion prevents this shortcut.
 
    **Repeated Maestro navigation.** A change confined to static taps, waits and
    scrolling can skip a whole recipe when other edited recipes selected by the
-   code already check the same navigation labels in order. The dry run names
-   those recipes. Changed expectations, assertions, fixtures, known failures
-   and direct source matches still run. Use `--include` when a skipped recipe
-   needs to exercise a distinct state. A skipped recipe gets no new proof.
+   code already check the same navigation labels in order.
+
+   **Moved sections.** A recipe can stop scrolling to a section and read the
+   same state from an existing JSX label. The runner checks the label and its
+   condition against the base, preserves visible and hidden assertions, and
+   requires another selected recipe to check the section at its destination.
+   The dry run names that recipe. Independent source matches, known failures
+   and fixture changes still run. Use `--include` to exercise a distinct state.
+   A skipped recipe gets no new proof.
 
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside
