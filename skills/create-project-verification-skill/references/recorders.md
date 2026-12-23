@@ -100,20 +100,22 @@ sharing what they learn in `<skill>/.cache/traps.txt`.
    - Respect `notes:` for dispatcher branches and shared files; add nothing that belongs to
      another feature or another area. A recipe that already exists (such as the example) is
      completed, not rewritten from scratch.
+   - Group slow independent checks that share setup with `verify_scenario`.
+     Follow Independent scenarios in `SKILL.md`. Keep each batch of driver
+     commands inside a single group.
    - Keep recipes fast (under 45 s) and parallel-safe: never write a loop of hundreds of
      live requests just to hit an in-memory cache eviction cap or fill a huge fixed limit
      (if no env setting lowers a cap of hundreds, mark that cap not driven), and mark a
      feature `# alone` only when it genuinely restarts or breaks a shared service for
      other features.
    - Separate display, errors, timers and recovery when independently reachable.
-     Group slow independent checks that share setup with `verify_scenario` as
-     described in Independent scenarios in `SKILL.md`. List these groups in
-     your result so the caller can prove they run independently.
      Share navigation in helpers and batch adjacent Maestro actions. Keep the
      setup path covered. Keep each actor isolated and wait for observable results.
 4. As your last action, write your result to `<skill>/.cache/results/<area>.<n>.txt`,
    through a temporary file and `mv`. Then return the same lines:
    - one line per feature: `written`, `product defect: <what>`, or `blocked: <reason>`;
+   - one line per independent group, `scenario: <feature> <name>`, for the
+     caller to drive on its own.
    - one line per trap that cost you a run, for `PROJECT.md`'s Gotchas;
    - one line per branch no input can reach: `dead code: <file>: <function>: <what reaches
      first>`;
