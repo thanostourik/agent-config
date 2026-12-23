@@ -88,12 +88,18 @@ names, and report every feature `blocked: no isolation`. Otherwise:
      setup and repeated Maestro navigation as described below. Repair missing files and
      functions reported by `affected`, including stale references after a rename;
    - recipes with a driven `# expects:` citation of an edited scope. Removed lines
-     use the base revision, added lines the current code. When files share a name,
-     the paths in `# touches:` disambiguate them. A cited unit test must use the
-     edited symbol and the recipe must list its source file;
-   - cited callers that pass an uncited local binding as a JSX prop, render a
-     component or call a hook named after its file. The recipe must list both
-     files. Direct citations take precedence over inferred links;
+     use the base revision, added lines the current code. Declaration matching
+     ignores words inside strings. Rust `///` edits count against the declaration
+     they document, since that text can appear in generated output. When files
+     share a name, the paths in `# touches:` disambiguate them. A cited unit test
+     must use the edited symbol and the recipe must list its source file.
+   - cited callers that pass a local binding as a JSX prop, use a module
+     constant as an option, render a component or call a hook named after its
+     file. The recipe must list both files. If it cites other symbols in the
+     component or hook file, a step must link both files.
+   - cited callers of an otherwise uncited `Type.method(...)` when the type
+     matches the edited filename and the method name occurs in both the
+     expectation and its step commands.
    - recipes that list the edited file and cover a route matching a standalone
      path literal, including multi-segment suffixes, or that list a changed
      asset and cite its filename as a source name.
@@ -231,7 +237,10 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
 - `verify uncovered [area]`: list what no recipe covers:
   - entry points (routes, screens, commands) that no feature's `# covers:` line names, with
     the count covered;
-  - actions `bin/actions.sh` prints that no `# expects:` line cites by file and name;
+  - actions `bin/actions.sh` prints that no `# expects:` line cites by file and name.
+    For older collectors that list inline buttons by label, a check must name
+    the button, cite its enclosing component and tap that label in the named
+    Maestro step.
   - planned behaviors missing from the assigned recipe or step, and harvested
     examples still needing a plan. These checks use the local planning cache.
 
@@ -432,9 +441,10 @@ runs. No later code may depend on a block's variables, data or screen position.
 Use `verify <feature> --scenario <name>` to drive each group with just the
 common steps and check cleanup. If that fails, keep the dependent steps together.
 
-`affected` keeps edited blocks and blocks whose steps cite changed code or
-its callers, including shared matches. It skips only unchanged independent
-blocks. New recipes, changed setup, changes to verification scripts, retries
+`affected` keeps edited blocks and blocks that cite any changed file or
+a caller of changed code. Two symbols in one file can affect the same
+output, so citing distinct symbols alone cannot justify skipping a block.
+New recipes, changed setup, changes to verification scripts, retries
 and known failures keep the selected recipe whole. A partial pass gives no
 proof for skipped blocks and repeats on the next run. Use `--include <feature>`
 to keep every block. Plain runs by name and `all` run every block.

@@ -66,9 +66,10 @@ even when the source change would have missed them.
 For slow recipes that share setup, the generator can group independent steps
 with [`verify_scenario`](../skills/create-project-verification-skill/references/verify-skill.md#independent-scenarios).
 On the first run, `affected` uses each group's existing `# expects:` citations
-and edits to the recipe itself. It names skipped groups and never saves a
-partial run as a full pass. Recipes without groups still run in full when
-selected. Use `--include <feature>` to keep all its groups.
+and edits to the recipe itself. Groups citing the same changed file run
+together even when they name different functions. The runner reports skipped
+groups and never saves a partial run as a full pass. Recipes without groups
+still run in full when selected. Use `--include <feature>` to keep all its groups.
 
 The installed `work-phase` command and the generated copy share the app
 worktree's ignored task record. See [the review loop](../skills/peer-review-loop/SKILL.md)

@@ -83,7 +83,7 @@ def app_roots():
     return roots
 
 
-roots = {} if sys.argv[1:] in (["--legacy"], ["--actions"]) else app_roots()
+roots = {} if sys.argv[1:] == ["--legacy"] else app_roots()
 texts = {}
 depths = {}
 
@@ -136,7 +136,9 @@ def annotated(lines, at):
     """The declaration that the annotation or decorator on line `at` belongs to."""
     for after in range(at + 1, len(lines)):
         text = lines[after]
-        if text.strip() and indent(text) <= indent(lines[at]) and not CLOSING.match(text) and not text.lstrip().startswith(ANNOTATIONS):
+        if not text.strip() or COMMENT.match(text) or CLOSING.match(text) or text.lstrip().startswith(ANNOTATIONS):
+            continue
+        if indent(text) <= indent(lines[at]):
             return after if indent(text) == indent(lines[at]) else at
     return at
 
@@ -299,7 +301,7 @@ def cited_in(path):
     return merged
 
 
-def listed_dependency(feature, source, name, caller, line):
+def listed_dependency(feature, source, name, caller, user, line):
     if pathlib.Path(caller).suffix not in {".tsx", ".jsx", ".js", ".ts"}:
         return False
     if feature not in touches.get(source, ()) or feature not in touches.get(caller, ()):
@@ -307,11 +309,29 @@ def listed_dependency(feature, source, name, caller, line):
     cited = cited_in(source)
     symbol = re.escape(name)
     if source == caller:
-        return name not in cited and re.search(r"\b\w+\s*=\s*\{\s*" + symbol + r"\s*\}", line)
-    if name != pathlib.Path(source).stem or any(feature in group for group in cited.values()):
+        if name in cited:
+            return False
+        if re.search(r"\b\w+\s*=\s*\{\s*" + symbol + r"\s*\}", line):
+            return True
+        if not re.search(r"^\s*\w+\s*:\s*" + symbol + r"\s*[,}]", line):
+            return False
+        declaration = re.compile(r"^(?:export\s+)?const\s+" + symbol + r"\b")
+        return any(declaration.match(text) for text in read(*split(source)))
+    if name != pathlib.Path(source).stem or feature in cited.get(name, ()):
         return False
+    if any(feature in group for group in cited.values()):
+        caller_steps = cited_steps(feature, caller, user)
+        if not caller_steps.intersection(cited_steps(feature, source)):
+            return False
     return re.search(r"(?<![\w$])<" + symbol + r"(?=[\s/>])", line) or (
         re.match(r"use[A-Z]", name) and re.search(r"\b" + symbol + r"\s*\(", line))
+
+
+def cited_steps(feature, path, name=None, phrase_in_check=None):
+    return {step for (file, symbol), checks in expectations[feature].items()
+            if matches(path, file) and (name is None or name == symbol)
+            for text, titles in checks if phrase_in_check is None or phrase_in_check in f" {phrase(text)} "
+            for step in titles.split(", ")}
 
 
 def terms(text):
@@ -339,6 +359,16 @@ def step_commands(feature):
         elif commands and line.strip() and not line.lstrip().startswith("#"):
             current.append(phrase(line))
     return commands
+
+
+def checked_call(feature, source, name, caller, user, line):
+    """A qualified call whose name also occurs in the caller's check and its driver."""
+    method = re.escape(pathlib.Path(source).stem + "." + name)
+    if name in cited_in(source) or not re.search(r"\b" + method + r"\s*\(", code_of(line)):
+        return False
+    key = f" {phrase(name)} "
+    return any(key in f" {command} " for step in cited_steps(feature, caller, user, key)
+               for command in step_commands(feature).get(step, ()))
 
 
 def matching_steps(sides, checks):
@@ -408,6 +438,8 @@ def scope_of(lines, index, cited, edited_line):
             continue
         # A statement names its scope only as the one string it dispatches on, such as `if (action.equals("get-info"))`.
         literal = bool(CONTROL.match(text)) or (position == 0 and not own)
+        if not literal:
+            text = code_of(text)
         hits = [name for name in cited if names(name, text, literal)]
         if hits and not (literal and len(hits) > 1):
             return max(hits, key=lambda hit: (len(hit), hit)), None
@@ -533,7 +565,7 @@ FLOW = re.compile(r"^(maestro\.sh flow [\w-]+ <<(?:'FLOW'|FLOW)\n)(.*?)^FLOW$", 
 STEP = re.compile(r'^(step "[^"$`\n]+") "[^"$`\n]*"$', re.M)
 WAIT = re.compile(r'- extendedWaitUntil:\n    visible: "([^"\\$`\n]+)"\n    timeout: \d+(?: # [^\n]*)?\n')
 SCROLL = re.compile(r'- scrollUntilVisible:\n    element: "([^"\\$`\n]+)"\n    direction: (?:UP|DOWN)\n    timeout: \d+\n')
-TAP = re.compile(r'- tapOn: "([^"\\$`\n]+)"\n')
+TAP = re.compile(r'^- tapOn: "([^"\\$`\n]+)"\n', re.M)
 
 
 def navigation_edits(before, after):
@@ -655,7 +687,7 @@ def unrelated_scenarios(feature, unchanged):
     for (file, symbol), group in expectations[feature].items():
         steps = {step for _, titles in group for step in titles.split(", ")}
         cited.update(steps)
-        if any(matches(path, file) for path in unresolved) or any(
+        if any(matches(path, file) for path in changed_files) or any(
                 user == symbol and matches(path, file) for path, user in caller_scopes[feature]):
             required.update(steps)
     if not cited.issubset(labels):
@@ -829,6 +861,26 @@ def handler(lines, name):
     return bindings
 
 
+def inline_action(file, name):
+    """Older action collectors report the button label instead of its enclosing component."""
+    if not name.endswith(" button"):
+        return False
+    label = name.removesuffix(" button")
+    for symbol, features in cited_in(file).items():
+        component = handler(read(*split(file)), symbol)
+        if not component or not handler(component, name):
+            continue
+        for feature in features:
+            steps = cited_steps(feature, file, symbol, f" {phrase(name)} ")
+            if not steps:
+                continue
+            parts = STEP_NAME.split((skill / "features" / (feature + ".sh")).read_text())
+            for step, body in zip(parts[1::2], parts[2::2]):
+                if step in steps and any(label in TAP.findall(flow[2]) for flow in FLOW.finditer(body)):
+                    return True
+    return False
+
+
 def compare_gaps(work):
     previous = set((work / "inherited").read_text().splitlines())
     changed = set((work / "changed").read_text().splitlines())
@@ -870,7 +922,7 @@ if sys.argv[1:] == ["--actions"]:
         if not line.strip():
             continue
         name, file = line.rstrip("\n").split("\t")
-        if not any(matches(file, f) and n == name for f, n in covered):
+        if not any(matches(file, f) and n == name for f, n in covered) and not inline_action(file, name):
             print("action", name, file, sep="\t")
     sys.exit()
 
@@ -890,7 +942,6 @@ recipe_edits = json.loads(pathlib.Path(sys.argv[2]).read_text()) if len(sys.argv
 closeness = collections.Counter()
 callers = collections.defaultdict(list)
 caller_scopes = collections.defaultdict(set)
-unresolved = set()
 whole = set()
 edited = {}
 edit_words = collections.defaultdict(set)
@@ -912,8 +963,6 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
     if revision and not prefix and int(count) and pathlib.Path(path).suffix in CODE and not rerun_all:
         removed_lines[revision[0], path].extend(["-L", f"{first},+{count}"])
     cited = cited_in(listed_path)
-    if not int(count) or pathlib.Path(path).suffix not in CODE:
-        unresolved.add(listed_path)
     if pathlib.Path(path).suffix not in CODE:
         for feature in assets.get(pathlib.Path(path).name, set()) & touches.get(listed_path, set()):
             whole.add(feature)
@@ -923,6 +972,9 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
     lines = previous(prefix, path, *revision) if revision else read(prefix, path)
     for index in range(int(first) - 1, min(int(first) - 1 + int(count), len(lines))):
         text = lines[index]
+        if path.endswith(".rs") and re.match(r"^\s*///(?!/)", text):
+            index = annotated(lines, index)
+            text = lines[index]
         if not text.strip() or COMMENT.match(text) or IMPORT.match(text):
             continue
         for literal in STRING.finditer(text):
@@ -935,8 +987,6 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         if (field := MEMBER.match(text)) and field[0].endswith(":") and field[1] in cited:
             scope_lines[listed_path, field[1]][0 if revision else 1].add(text)
             name = name or field[1]
-        if not name:
-            unresolved.add(listed_path)
         definition = name or definition
         key = (prefix, path, definition)
         if name:
@@ -1047,9 +1097,10 @@ while frontier:
                     whole.add(feature)
                     direct[feature].add(here)
                 elif (steps == 1 and other == prefix and (other + file, user) not in scope_lines
-                      and listed_dependency(feature, prefix + path, name, other + file, lines[index])):
+                      and (listed_dependency(feature, prefix + path, name, other + file, user, lines[index])
+                           or checked_call(feature, prefix + path, name, other + file, user, lines[index]))):
                     whole.add(feature)
-                    direct[feature].add(f"{label(file, user)} uses {here} (listed dependency)")
+                    direct[feature].add(f"{label(file, user)} uses {here} (checked dependency)")
                 else:
                     caller_scopes[feature].add((other + file, user))
                     callers[feature].append((steps, label(file, user), here, *evidence(feature, file, user, edit_words[source])))
