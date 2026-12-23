@@ -1411,10 +1411,12 @@ case $command in
     (($# == 0)) || { echo "verify: look takes its commands on stdin" >&2; exit 2; }
     cat > "$cache/look.sh"
     [[ -s "$cache/look.sh" ]] || { echo "verify: look read no commands on stdin" >&2; exit 2; }
-    drive look
+    drive look > "$cache/look.out" 2>&1
     result=$?
-    cat "$cache/drive/look/log" 2> /dev/null
+    ((result == 2)) && { cat "$cache/look.out" >&2; exit 2; }
+    grep -v '^== Clean up' "$cache/drive/look/log"
     find "$cache/evidence/look" -type f 2> /dev/null
+    if ((result)); then echo "look: failed at: $(head -n 1 "$cache/drive/look/error" 2> /dev/null)"; else echo "look: ran in $(cat "$cache/drive/look/seconds")s"; fi
     exit $result ;;
   *)
     if [[ -n "$until_step" ]]; then
