@@ -354,8 +354,9 @@ For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
   points above give `launch.sh` and `doctor.sh` goes into `bin/start-phone.sh`, with the
   sign-in, and each phone feature carries `# needs: phone`. The run has one emulator, so each also
   carries the same `# shares: phone: <the state>` line and they take turns.
-- Batch adjacent actions and checks up to the next fixture change in one flow, `maestro.sh flow <name> <<'EOF'`.
-  This avoids starting Maestro for each tap or check.
+- Use `maestro_batch` for adjacent Maestro steps as shown in the generated
+  `SKILL.md` under "Android batches". Show it in the starter recipe when possible
+  and document the project's shell boundaries in `PROJECT.md`.
 - A session helper starts each feature. It stops the app, deletes the app's own data but
   not its login, and starts the app. React Native apps keep AsyncStorage in `databases`,
   MMKV in `files/mmkv`, and caches in `cache` and `app_webview`. `react-native-keychain` and

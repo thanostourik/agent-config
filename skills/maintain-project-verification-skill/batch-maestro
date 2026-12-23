@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+from difflib import unified_diff
+from pathlib import Path
+import re
+import sys
+
+
+flow = re.compile(
+    r"""^maestro\.sh[ \t]+flow(?:[ \t]+[\w.-]+)?[ \t]*<<[ \t]*(['"]?)(\w+)\1[ \t]*\n"""
+    r"(?P<body>.*?)^\2\n", re.M | re.S,
+)
+step = re.compile(r'^step "[^"$`\\]+" "[^"$`\\]+"$')
+boundary = re.compile(r'^step |^BATCH$|\b(?:runScript|evalScript|output)\b|(?:runFlow|file):[ \t]*\S', re.M)
+
+
+def consecutive(gap):
+    lines = [line for line in gap.splitlines() if line.strip() and not line.lstrip().startswith('#')]
+    return not lines or (len(lines) == 1 and step.fullmatch(lines[0]))
+
+
+def batches(text):
+    first_step = re.search(r'^step "', text, re.M)
+    if not first_step:
+        return
+    group = []
+    for call in flow.finditer(text, first_step.end()):
+        body = call['body']
+        literal = call[1] or not re.search(r'[$`\\]', body)
+        eligible = literal and not boundary.search(body)
+        if group and (not eligible or not consecutive(text[group[-1].end():call.start()])):
+            if len(group) > 1:
+                yield group
+            group = []
+        if eligible:
+            group.append(call)
+    if len(group) > 1:
+        yield group
+
+
+def convert(text):
+    parts = []
+    end = 0
+    for group in batches(text):
+        parts.extend((text[end:group[0].start()], "maestro_batch <<'BATCH'\n"))
+        end = group[0].start()
+        for call in group:
+            parts.extend((text[end:call.start()], call['body']))
+            end = call.end()
+        parts.append('BATCH\n')
+    return ''.join(parts) + text[end:]
+
+
+if len(sys.argv) != 2:
+    sys.exit('usage: batch-maestro <skill folder>')
+
+skill = Path(sys.argv[1]).resolve().relative_to(Path.cwd())
+if not (skill / 'maestro-version').is_file():
+    sys.exit(f'{skill}: missing maestro-version')
+
+for recipe in sorted((skill / 'features').glob('*.sh')):
+    original = recipe.read_text()
+    calls = [str(n) for n, line in enumerate(original.splitlines(), 1)
+             if re.search(r'\bmaestro\.sh\s+flow\b', line)]
+    if calls:
+        print(f'{recipe}: standalone flows on lines {", ".join(calls)}', file=sys.stderr)
+    converted = convert(original)
+    if original != converted:
+        for line in unified_diff(original.splitlines(True), converted.splitlines(True), f'a/{recipe}', f'b/{recipe}'):
+            sys.stdout.write(line)
+            if not line.endswith('\n'):
+                print('\n\\ No newline at end of file')
