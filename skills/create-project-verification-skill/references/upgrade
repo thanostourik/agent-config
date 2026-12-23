@@ -176,6 +176,9 @@ invented=$("$skill/bin/actions.sh" 2> /dev/null | while IFS=$'\t' read -r name f
   [[ -f "$file" ]] && ! grep -q -w -F -e "$name" "$file" && echo "  $name ($file)"
 done || true)
 [[ -z "$invented" ]] || todo+=("Correct $skill/bin/actions.sh, which prints names their file does not hold, so no '# expects:' line can cite them. For an inline handler, print the enclosing named component. Then cite the names bin/verify uncovered lists in the recipes whose steps drive them:"$'\n'"$invented")
+if [[ -f "$skill/maestro-version" && ! -x "$skill/bin/start-phone.sh" ]] && (($(cat "$skill/lanes" 2> /dev/null || echo 0) == 0)); then
+  todo+=("Every phone feature waits for one emulator. Let each lane start its own copy, as the generator's step 3 says for an Android app, then write 2 into $skill/lanes.")
+fi
 grep -q -s '^## Quick look' "$skill/PROJECT.md" || todo+=("Add a Quick look section to PROJECT.md: one tested 'bin/verify look' block per surface (the generator's step 3).")
 if [[ -f AGENTS.md ]] && ! grep -q 'verify look' AGENTS.md; then
   todo+=("Refresh the verification section from references/agents-verification.md. Preserve project checks and limitations.")

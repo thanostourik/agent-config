@@ -736,6 +736,26 @@ PY
 # A limit that up did not measure counts the copy's whole stack, as the machine saw it.
 stack_mb() { awk -v name="$1" 'NF == 1 || $2 == "host" { host = $1 } $2 == name { mb = $1 } END { print (mb != "" ? mb : host + 0) }' "$cache/stack-mb" 2> /dev/null; }
 
+running_containers() { command -v docker > /dev/null && timeout 10 docker ps -q --no-trunc 2> /dev/null; }
+
+# Counts the run's own processes and the containers that appeared since $2: other work on the machine starts and stops during a first up.
+measure_copies() {
+  local copies=$1 processes containers=0 id pid group name own mb docker
+  docker=$(cat "$cache/container-cgroup" 2> /dev/null)
+  processes=$(grep -lszE "^VERIFY_RUN_ID=$(cat "$cache/run-id")(-l[0-9]+)?$" /proc/[0-9]*/environ | sed 's/environ$/smaps_rollup/' | xargs -r cat 2> /dev/null | awk '$1 == "Pss:" { kb += $2 } END { print int(kb / 1024) }')
+  for id in $(running_containers | grep -vxF -f <(echo "$2")); do
+    pid=$(timeout 10 docker inspect -f '{{.State.Pid}}' "$id" 2> /dev/null) || continue
+    group=/sys/fs/cgroup$(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2> /dev/null)
+    ((containers += ($(cat "$group/memory.current" 2> /dev/null || echo 0) - $(awk '$1 == "inactive_file" { print $2 }' "$group/memory.stat" 2> /dev/null || echo 0)) / 1048576))
+  done
+  while read -r name _ _ own; do
+    mb=0
+    [[ "$name" == host ]] || ((own)) && mb=$processes
+    [[ "$name" == host || "$docker/" == "$name"/* ]] && ((mb += containers))
+    echo "$((mb / copies)) $name"
+  done < <(rooms)
+}
+
 has_room() {
   local count=$1 stack=$2 name free reserve own mb=0
   while read -r name free reserve own; do
@@ -1203,7 +1223,7 @@ keeps_app() {
 }
 
 up_env() {
-  local previous count before="" began since used lane keep="" pids=() broken=() unhealthy=()
+  local previous count before began since lane keep="" pids=() broken=() unhealthy=()
   [[ -f "$cache/run-id" ]] || { echo "verify-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')" > "$cache/run-id"; : > "$cache/run-id.unmeasured"; echo "${VERIFY_APP:-dev}" > "$cache/app-mode"; }
   previous=$(lane_count) count=${lanes:-$(lane_count)}
   if ((count < previous)); then
@@ -1212,7 +1232,7 @@ up_env() {
       on_lane "$lane" "$skill/bin/cleanup.sh" || { echo "verify: cleanup.sh failed for lane $lane" >&2; return 1; }
     done
   fi
-  [[ -r /proc/meminfo ]] && before=$(rooms)
+  before=$(running_containers)
   began=$SECONDS since=$EPOCHSECONDS
   keeps_app && keep=1
   if ((count == 0)); then
@@ -1246,9 +1266,8 @@ up_env() {
   for lane in "${unhealthy[@]}"; do echo "verify: doctor.sh failed after launch on lane $lane, see $cache/doctor-$lane.log" >&2; done
   ((${#unhealthy[@]} == 0)) || return 1
   container_cgroup > "$cache/container-cgroup"
-  if [[ -f "$cache/run-id.unmeasured" && -n "$before" ]]; then
-    used=$(rooms | awk -v copies=$((count + 1)) 'NR == FNR { was[$1] = $2; next } $1 in was { mb = int((was[$1] - $2) / copies); print (mb > 0 ? mb : 0), $1 }' <(echo "$before") -)
-    [[ "$used" =~ ^[1-9][0-9]*\ host ]] && echo "$used" > "$cache/stack-mb"
+  if [[ -f "$cache/run-id.unmeasured" ]] && can_queue; then
+    measure_copies $((count + 1)) "$before" > "$cache/stack-mb"
     echo $((SECONDS - began)) > "$cache/lane-seconds"
     rm -f "$cache/run-id.unmeasured"
   fi
