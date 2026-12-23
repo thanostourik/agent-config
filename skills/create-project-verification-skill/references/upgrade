@@ -176,7 +176,8 @@ invented=$("$skill/bin/actions.sh" 2> /dev/null | while IFS=$'\t' read -r name f
   [[ -f "$file" ]] && ! grep -q -w -F -e "$name" "$file" && echo "  $name ($file)"
 done || true)
 [[ -z "$invented" ]] || todo+=("Correct $skill/bin/actions.sh, which prints names their file does not hold, so no '# expects:' line can cite them. For an inline handler, print the enclosing named component. Then cite the names bin/verify uncovered lists in the recipes whose steps drive them:"$'\n'"$invented")
-if [[ -f AGENTS.md ]] && ! grep -q -- '--include <feature>' AGENTS.md; then
+grep -q -s '^## Quick look' "$skill/PROJECT.md" || todo+=("Add a Quick look section to PROJECT.md: one tested 'bin/verify look' block per surface (the generator's step 3).")
+if [[ -f AGENTS.md ]] && ! grep -q 'verify look' AGENTS.md; then
   todo+=("Refresh the verification section from references/agents-verification.md. Preserve project checks and limitations.")
 fi
 for timing in "$skill"/.cache/drive/*/seconds; do

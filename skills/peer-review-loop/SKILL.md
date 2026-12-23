@@ -80,13 +80,14 @@ reviewers actually inspected in the ledger.
 Under Tourik or takeover, return to the caller before this section.
 Only the outer caller performs this section after all loops. Standalone,
 do it yourself. Run `work-phase final "<review outcome>"`, then the
-project's final verification once. Inspect `verify affected --dry`
-before the live run if available. Wait for completion. Save screenshots,
+project's final verification once. With a `verify-<app>` skill, follow step 4 of
+its "Check a change". Wait for completion. Save screenshots,
 transcripts and command output with exit codes in
 `.scratch/<branch>/proof/`.
 
-A successful live `verify affected` records the final result. For a project
-without that runner, use `work-phase run` for the final checks instead.
+A successful `verify` drive or look records the final result. For a project
+without that runner, or when the change needs no drive, use `work-phase run`
+for the final checks instead.
 Enter `work-phase evidence`. Use peer-review's custom prompt with a fresh instance of the first active
 reviewer. Give it only the original ticket or user request verbatim (or
 `.scratch/<branch>/criteria.md` if neither exists), raw evidence paths
