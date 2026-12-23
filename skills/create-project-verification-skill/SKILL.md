@@ -553,6 +553,9 @@ Every recipe waits on the environment in every run.
    says: one per group, every group at once, the heaviest areas first.
 6. Wait for every recorder, collect their results and check the batch as
    the Recorders section of `FULL.md` says.
+   Run `bin/verify <feature> --scenario <name>` for each independent group
+   before the full run. Follow Independent scenarios in
+   the copied `SKILL.md`. Leave groups whole if you cannot prove independence.
 
 ## 5. Prove it
 

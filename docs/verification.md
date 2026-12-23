@@ -63,6 +63,13 @@ Use `--base` to disable this comparison or `--include` to keep a particular
 recipe on changed inputs. Unexpected failures and timeouts are retried
 even when the source change would have missed them.
 
+For slow recipes that share setup, the generator can group independent steps
+with [`verify_scenario`](../skills/create-project-verification-skill/references/verify-skill.md#independent-scenarios).
+On the first run, `affected` uses each group's existing `# expects:` citations
+and edits to the recipe itself. It names skipped groups and never saves a
+partial run as a full pass. Recipes without groups still run in full when
+selected. Use `--include <feature>` to keep all its groups.
+
 The installed `work-phase` command and the generated copy share the app
 worktree's ignored task record. See [the review loop](../skills/peer-review-loop/SKILL.md)
 for transitions and recovery. Supported edit hooks block writes during
@@ -87,6 +94,7 @@ The skill drives the app through `bin/verify`:
 | `bin/verify begin` | Records a clean starting commit per checkout until `down`. Missing or invalid starts fall back to the branch diff. |
 | `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
+| `bin/verify <feature> --scenario <name>` | Runs one independent group with the common steps and cleanup. |
 | `bin/verify affected [--dry] [--base <ref>] [--include <feature>]` | Selects recipes from both sides of the diff and uses changed expectations and identifiers in cited steps to distinguish checks of shared code. Skips validated reference corrections, repeated setup and Maestro navigation covered by other selected checks. The dry run explains omissions. Explicit additions always count. Warns about cleared failures without a citation of the fix, reuses passes with matching inputs and evidence, and fails on newly uncovered screens, routes or actions. |
 | `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
 | `bin/verify --profile` | Ranks each feature’s latest measurement by active time. Each drive prints its five slowest features and saves a table under `.cache/profiles/`. |

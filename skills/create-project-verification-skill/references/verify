@@ -9,6 +9,7 @@
 # verify all [--failed]     drive every feature on the production build: it brings the run up on it, first removing a run on the dev server
 #                           --failed drives only the features the last all did not pass, plus those whose recipe changed since
 # verify <feature>...       drive those features; before a feature with '# needs: <part>' it runs bin/start-<part>.sh, outside the feature's deadline
+# verify <feature> --scenario <name>  drive one independent group with the common steps
 # verify list
 # verify --profile          rank the latest measured features by active time
 # verify lint [feature...]  check the recipe rules; then list the expects lines that cite code the checkouts do not have
@@ -24,7 +25,7 @@ skill=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "$skill/../../.." && pwd)
 cache=$skill/.cache
 max_jobs="" deadline=180 budget=45 base="" dry="" lanes=""
-declare -A starts=()
+declare -A starts=() omitted=()
 
 args=()
 while (($#)); do
@@ -360,7 +361,7 @@ undriven() {
 }
 
 select_affected() {
-  local file feature left
+  local file feature left skip
   touch "$work/include"
   : > "$work/affected"
   : > "$work/candidates"
@@ -424,6 +425,12 @@ select_affected() {
       [[ -f "$skill/features/$feature.sh" ]] && echo "$feature" >> "$work/retry"
     done
     [[ ! -s "$work/retry" ]] || echo "Last drive failed or timed out: $(paste -s -d ' ' "$work/retry")"
+  fi
+  if [[ "$command" == affected ]] && ! grep -Fq "$skill_rel/bin/" "$work/changed"; then
+    while IFS=$'\t' read -r feature skip; do
+      grep -Fxq "$feature" "$work/include" "$work/retry" && continue
+      omitted[$feature]=$skip
+    done < <(awk -F '\t' '$1 == "omit" {print $2 "\t" $3}' "$work/reach")
   fi
   cat "$work/affected" "$work/checks" "$work/include" "$work/retry" | awk '!seen[$0]++' > "$work/driven"
   awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "repeated" && !($2 in driven) {
@@ -577,8 +584,8 @@ lint() {
     fi
     part=$(header "$feature" needs)
     [[ -z "$part" || -x "$skill/bin/start-$part.sh" ]] || report "'# needs: $part' has no executable bin/start-$part.sh"
-    grep -q '^step ' "$file" || report "no step"
-    grep -n '^step ' "$file" | grep -v -E '^[0-9]+:step "[^"]*" "[^"]+"' | sed "s/^\([0-9]*\):.*/$feature: step on line \1 has no sentence of what it proves (step \"<label>\" \"<action and expected result>\")/" | grep . && problems=1
+    grep -q '^[[:blank:]]*step ' "$file" || report "no step"
+    grep -n '^[[:blank:]]*step ' "$file" | grep -v -E '^[0-9]+:[[:blank:]]*step "[^"]*" "[^"]+"' | sed "s/^\([0-9]*\):.*/$feature: step on line \1 has no sentence of what it proves (step \"<label>\" \"<action and expected result>\")/" | grep . && problems=1
     while IFS= read -r problem; do report "$problem"; done < <(check_expects "$file")
     grep -n -E '(^|[^A-Za-z0-9_./-])sleep([[:space:]]|$)' "$file" | sed "s/^/$feature: bare sleep, use wait_for: line /" | grep . && problems=1
     grep -n 'waitForTimeout(' "$file" | sed "s/^/$feature: waitForTimeout, wait for the state instead: line /" | grep . && problems=1
@@ -586,7 +593,7 @@ lint() {
       { line = $0; while (match(line, /wait_for[ \t]+[0-9]+|timeout: *[0-9]+/)) { n = substr(line, RSTART, RLENGTH); gsub(/[^0-9]/, "", n); n += 0
           if ((n > 30 && n < 1000) || n > 30000) { print f ": line " NR " waits over 30 s; a simple action that takes longer is a finding, a slow job says why with \"# slow: <reason>\" or \"// slow: <reason>\" on that line"; break }
           line = substr(line, RSTART + RLENGTH) } }' "$file" | grep . && problems=1
-    grep -n -E '^step "[^"]*, ' "$file" | sed "s/^/$feature: a step label with ', ' breaks '# expects:' lines: line /" | grep . && problems=1
+    grep -n -E '^[[:blank:]]*step "[^"]*, ' "$file" | sed "s/^/$feature: a step label with ', ' breaks '# expects:' lines: line /" | grep . && problems=1
     bash -n "$file" 2> /dev/null || report "not valid bash: $(bash -n "$file" 2>&1 | head -n 1)"
   done
   return $problems
@@ -603,7 +610,7 @@ cited_nowhere() {
 
 check_expects() {
   awk '
-    /^step "/ { label = $0; sub(/^step "/, "", label); sub(/".*$/, "", label); steps[label] }
+    /^[[:blank:]]*step "/ { label = $0; sub(/^[[:blank:]]*step "/, "", label); sub(/".*$/, "", label); steps[label] }
     /^# known failure: / { marker = substr($0, 18); markers++ }
     /^# expects:/ { line = substr($0, 12); expects[++n] = line }
     END {
@@ -1040,7 +1047,7 @@ run_feature() {
     start=$SECONDS
   fi
   if ((status == 0)); then
-    VERIFY_TIMING=$timing VERIFY_RUNNER=$$ VERIFY_FEATURE=$feature VERIFY_SESSION=$feature VERIFY_DIR=$dir EVIDENCE=$cache/evidence/$feature \
+    VERIFY_SKIP_SCENARIOS=${omitted[$feature]:-} VERIFY_TIMING=$timing VERIFY_RUNNER=$$ VERIFY_FEATURE=$feature VERIFY_SESSION=$feature VERIFY_DIR=$dir EVIDENCE=$cache/evidence/$feature \
       timeout -k 30 "$limit" bash "$skill/bin/lib.sh" "$skill/features/$feature.sh" > "$dir/log" 2>&1 < /dev/null 4>&- 6>&- 7>&-
     status=$?
   fi
@@ -1096,6 +1103,7 @@ line_of() {
     [[ -n "$step_slow" ]] && slow+=", steps over 10 s: $step_slow"
     limit=$(cat "$dir/deadline")
     ((seconds * 3 >= limit * 2)) && slow+=", used two thirds of its ${limit}s deadline, raise '# deadline:' or split it"
+    [[ -z ${omitted[$feature]:-} ]] || slow+=", partial run, skipped: ${omitted[$feature]}"
     echo "$feature: pass (${seconds}s$where$slow)$tail"
     [[ -z "$tail" ]]
     return
@@ -1107,7 +1115,7 @@ line_of() {
       local defect
       defect=$(cat "$dir/defect")
       if [[ "$marker" == "$defect | $step" &&
-            "$(sed -n 's/^step "\([^"]*\)".*/\1/p' "$skill/features/$feature.sh" | tail -1)" == "$step" ]]; then
+            "$(sed -n 's/^[[:blank:]]*step "\([^"]*\)".*/\1/p' "$skill/features/$feature.sh" | tail -1)" == "$step" ]]; then
         verdict="known failure"
       fi
     fi
@@ -1318,7 +1326,7 @@ drive() {
           fi
         fi
       fi
-      [[ -n "$code" ]] && (($(cat "$run/rc-$feature") == 0)) && record_pass "$feature" "$run/files"
+      [[ -n "$code" && -z ${omitted[$feature]:-} ]] && (($(cat "$run/rc-$feature") == 0)) && record_pass "$feature" "$run/files"
       (($(cat "$run/rc-$feature") == 0)) || [[ "$(head -n 1 "$run/line-$feature")" == "$feature: known failure at "* ]] || { result=1 not_passed+=("$feature"); }
     elif [[ -s "$run/stop" ]]; then
       echo "$feature: not run (doctor.sh failed after $(cat "$run/stop"), see $cache/doctor-failed.log)"
@@ -1328,12 +1336,17 @@ drive() {
       result=1 not_passed+=("$feature")
     fi
   done
-  local driven=0 skipped=0
+  local driven=0 skipped=0 partial=""
   for feature in "$@"; do
+    [[ -z ${omitted[$feature]:-} ]] || partial=1
     driven=$((driven + $(grep -c '^# expects:' "$skill/features/$feature.sh")))
     skipped=$((skipped + $(grep -c -E '^# expects:.* -> not driven' "$skill/features/$feature.sh")))
   done
-  echo "Expectations: $((driven - skipped)) checked by a step, $skipped not driven"
+  if [[ -n "$partial" ]]; then
+    echo "Partial run. Skipped scenarios received no proof."
+  else
+    echo "Expectations: $((driven - skipped)) checked by a step, $skipped not driven"
+  fi
   profile "$run" || echo "verify: could not summarize timings" >&2
   echo "Evidence: $cache/evidence/<feature>/"
   [[ -e "$run/stop" ]] || rm -rf "$run"
@@ -1573,6 +1586,9 @@ case $command in
         fi
       fi
       echo "$feature: $reason (previous seconds: $last)"
+      if [[ -n ${omitted[$feature]:-} ]] && ! grep -Fxq "$feature" "$work/passed" "$work/earlier"; then
+        echo "  Skipping unrelated scenarios: ${omitted[$feature]} (--include $feature runs all)"
+      fi
     done
     [[ -s "$work/passed" ]] && printf '%s\n  %s\n' "Passed on this code already, not driven again:" "$(paste -s -d ' ' "$work/passed")"
     [[ ! -s "$work/earlier" ]] || echo "Checked earlier on this branch, no new proof: $(paste -s -d ' ' "$work/earlier")"
@@ -1616,6 +1632,18 @@ case $command in
   "" | -h | help)
     sed -n '1d; /^# /!q; s/^# //p' "$0" ;;
   *)
+    if [[ ${1:-} == --scenario ]]; then
+      recipe=$skill/features/$command.sh
+      [[ $# -eq 2 && -f $recipe && $2 =~ ^[a-z0-9-]+$ ]] || { echo "verify: expected <feature> --scenario <name>" >&2; exit 2; }
+      if grep -Eq '^end [^ ]+ (fail|timeout)$' "$cache/drive/$command/timing" 2>/dev/null; then
+        echo "verify: retry $command in full after a failure" >&2
+        exit 2
+      fi
+      groups=$(sed -n 's/^if verify_scenario \([a-z0-9-]*\); then$/\1/p' "$recipe")
+      [[ $(grep -Fxc -- "$2" <<< "$groups") == 1 ]] || { echo "verify: expected one scenario named $2 in $command" >&2; exit 2; }
+      omitted[$command]=$(grep -Fxv -- "$2" <<< "$groups" | paste -sd ' ')
+      shift 2
+    fi
     for feature in "$command" "$@"; do
       [[ -f "$skill/features/$feature.sh" ]] || { echo "verify: no features/$feature.sh (verify list shows the features)" >&2; exit 2; }
     done

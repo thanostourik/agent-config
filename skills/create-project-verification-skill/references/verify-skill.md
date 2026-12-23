@@ -216,7 +216,8 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
 - `verify affected [--dry] [--base <ref>] [--include <feature>]`: drive the selected
   recipes and named additions.
   It reports reused proof and earlier checks separately. The dry run names the
-  steps citing edited code. The runner drives complete recipes. Review the other candidates as
+  steps citing edited code and any [independent scenarios](#independent-scenarios)
+  it will skip. Review the other candidates as
   [Check a change](#check-a-change) describes. `--dry` only lists and drives nothing, so
   it never checks a change. `--base <ref>` compares against another ref. It exits 1 while
   the change adds entry points or actions no recipe covers.
@@ -408,6 +409,35 @@ that prove behavior, such as a second reload to check persistence.
 
   First give the feature its own tenant, account, key, workspace, schema, prefix or data
   folder. Mark it `# shares` or `# alone` only when the clash remains.
+
+### Independent scenarios
+
+When a slow recipe checks several independent outcomes, give each independent
+group of steps a name. Keep a sequence such as create, edit and delete together
+if it uses the same record. Leave short recipes and dependent flows whole.
+
+```bash
+if verify_scenario export; then
+  step "Export" "Export the seeded notes and check the title in the CSV."
+  notes export > "$EVIDENCE/notes.csv"
+  grep -Fxq "First note" "$EVIDENCE/notes.csv"
+fi
+```
+
+Use this exact top-level form with a unique lowercase name made of letters,
+digits and hyphens. No nesting or else branches. Give every step a unique
+literal label and cite it in the usual `# expects:` lines. Put shared helpers,
+fixtures and cleanup before the first step or block. Code outside blocks always
+runs. No later code may depend on a block's variables, data or screen position.
+Use `verify <feature> --scenario <name>` to drive each group with just the
+common steps and check cleanup. If that fails, keep the dependent steps together.
+
+`affected` keeps edited blocks and blocks whose steps cite changed code or
+its callers, including shared matches. It skips only unchanged independent
+blocks. New recipes, changed setup, changes to verification scripts, retries
+and known failures keep the selected recipe whole. A partial pass gives no
+proof for skipped blocks and repeats on the next run. Use `--include <feature>`
+to keep every block. Plain runs by name and `all` run every block.
 
 ### Steps
 

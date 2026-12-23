@@ -656,7 +656,7 @@ def missing_cases(wanted):
         if wanted and feature not in wanted:
             continue
         lines = read(path).splitlines()
-        labels = {m[1] for line in lines if (m := re.match(r'^step "([^"]+)"', line))}
+        labels = {m[1] for line in lines if (m := re.match(r'^[ \t]*step "([^"]+)"', line))}
         recipes[feature] = set()
         for line in lines:
             match = re.fullmatch(r'# expects: (.+) \([^()]+: .+\) -> (.+)', line)

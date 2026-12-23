@@ -7,6 +7,10 @@ cd "$VERIFY_ROOT"
 export PATH="$VERIFY_SKILL/bin:$PATH"
 verify_step=Start verify_step_since=$EPOCHSECONDS
 
+verify_scenario() {
+  [[ " ${VERIFY_SKIP_SCENARIOS:-} " != *" $1 "* ]]
+}
+
 step() {
   [[ -z ${VERIFY_TIMING:-} ]] || printf 'step %s\n' "${EPOCHREALTIME/,/.}" >> "$VERIFY_TIMING" || true
   verify_step=$1 verify_step_since=$EPOCHSECONDS

@@ -8,6 +8,7 @@ recipes name them. A fourth field names the base commit for removed lines. Print
                                                 The features whose cited behaviors share most words with the edit
                                                 come first.
   shared\t<feature>\t<reason>\t<steps>          shared scope without a matching change to this behavior
+  omit\t<feature>\t<scenarios>               independent blocks outside this change
   repeated\t<feature>\t<reason>                setup or navigation repeated in another selected recipe
   unlinked\t<feature>\t<step>                   cleared failure without a citation of the edited scope
   caller\t<feature>\t<file>: <scope>\t<path>\t<behaviors>\t<uses>
@@ -252,10 +253,13 @@ behaviors = collections.defaultdict(list)
 citations = []
 expectations = collections.defaultdict(lambda: collections.defaultdict(set))
 known_failures = set()
+guarded = set()
 assets = collections.defaultdict(set)
 routes = collections.defaultdict(set)
 for recipe in sorted((skill / "features").glob("*.sh")):
     for line in recipe.read_text(errors="replace").splitlines():
+        if line.startswith("if verify_scenario "):
+            guarded.add(recipe.stem)
         if line.startswith("# touches:"):
             for path in line[10:].split():
                 touches[path].add(recipe.stem)
@@ -325,6 +329,7 @@ def step_commands(feature):
     commands = {}
     text = (skill / "features" / (feature + ".sh")).read_text()
     for line in text.splitlines():
+        line = line.lstrip()
         if line.startswith("step "):
             title = re.match(r'^step "([^"]+)"', line)
             if not title or title[1] in commands:
@@ -480,6 +485,8 @@ def recipe_body(text):
     header, separator, commands = text.partition("\n\n")
     lines = []
     for line in header.split("\n"):
+        if line.startswith("if verify_scenario "):
+            guarded.add(recipe.stem)
         if line.startswith("# touches:"):
             lines.append("# touches:")
             continue
@@ -496,6 +503,8 @@ def references_only(path, before, after, gaps):
     for old_line, line in zip(before.splitlines(), after.splitlines()):
         if old_line == line:
             continue
+        if line.startswith("if verify_scenario "):
+            guarded.add(recipe.stem)
         if line.startswith("# touches:"):
             paths = set(line[10:].split())
             if not paths or any(exists(p) for p in set(old_line[10:].split()) - paths):
@@ -606,6 +615,60 @@ def recipe_parts(text):
     return header, commands[:step.start()], commands[step.start():]
 
 
+SCENARIO = re.compile(r"^if verify_scenario ([a-z0-9-]+); then\n(.*?)^fi$", re.M | re.S)
+STEP_NAME = re.compile(r'^[ \t]*step "([^"\n]+)"', re.M)
+
+
+def unchanged_scenarios(before, after):
+    def setup(text):
+        header, _, commands = text.partition("\n\n")
+        settings = [line for line in header.splitlines()[1:] if not line.startswith("# expects:")]
+        return settings, re.split(r"^(?:step |if verify_scenario )", commands, maxsplit=1, flags=re.M)[0]
+
+    if not before or setup(before) != setup(after):
+        return []
+    previous = dict(SCENARIO.findall(before))
+    blocks = dict(SCENARIO.findall(after))
+    if len(previous) != before.count("verify_scenario") or list(previous) != list(blocks):
+        return []
+    changed = set(before.splitlines()) ^ set(after.splitlines())
+    revised = {step for line in changed if (found := reference(line))
+               for step in line[found.end():].strip().split(", ")}
+    return [name for name, body in blocks.items()
+            if previous[name] == body and not revised.intersection(STEP_NAME.findall(body))]
+
+
+def unrelated_scenarios(feature, unchanged):
+    if feature in known_failures or unchanged == []:
+        return []
+    text = (skill / "features" / (feature + ".sh")).read_text()
+    blocks = SCENARIO.findall(text)
+    labels = STEP_NAME.findall(text)
+    if len(dict(blocks)) != text.count("verify_scenario") or len(set(labels)) != len(labels):
+        return []
+    touched = listed_paths[feature].intersection(changed_files)
+    if any(not any(matches(path, file) for file, _ in expectations[feature]) for path in touched):
+        return []
+    required = linked_steps[feature].copy()
+    cited = set()
+    for (file, symbol), group in expectations[feature].items():
+        steps = {step for _, titles in group for step in titles.split(", ")}
+        cited.update(steps)
+        if any(matches(path, file) for path in unresolved) or any(
+                user == symbol and matches(path, file) for path, user in caller_scopes[feature]):
+            required.update(steps)
+    if not cited.issubset(labels):
+        return []
+    omitted = []
+    for name, body in blocks:
+        steps = set(STEP_NAME.findall(body))
+        if not steps or not steps <= cited or re.search(r"^[ \t]*(?:if|elif|else|fi)\b", body, re.M):
+            return []
+        if not steps & required and (unchanged is None or name in unchanged):
+            omitted.append(name)
+    return omitted if required or len(omitted) < len(blocks) else []
+
+
 def check_changes(work, base):
     changed = set((work / "changed").read_text().splitlines())
     edited = {pathlib.Path(path).stem: path for path in changed
@@ -622,11 +685,13 @@ def check_changes(work, base):
     uncovered = work / "uncovered"
     gaps = [line.split("\t", 2) for line in uncovered.read_text().splitlines()] if uncovered.exists() else None
     navigation, drivers, cleared, rewritten = {}, [], [], {}
-    setup, setup_only_edits = {}, []
+    setup, setup_only_edits, scenarios = {}, [], {}
     for feature, path in sorted(edited.items()):
         old = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True)
         before, after = old.stdout.decode(), (root / path).read_bytes().decode()
         rewritten[feature] = changed_expectations(before, after)
+        if feature in guarded:
+            scenarios[feature] = unchanged_scenarios(before, after)
         if old.returncode:
             continue
         if gaps is not None and references_only(path, before, after, gaps):
@@ -636,6 +701,10 @@ def check_changes(work, base):
             continue
         for marker in re.findall(r"^# known failure: (.+)", before, re.M):
             cleared.append((feature, marker.split("|", 1)[-1].strip()))
+        if feature in scenarios:
+            if "maestro.sh flow " in after:
+                drivers.append(feature)
+            continue
         header, start, steps = recipe_parts(after)
         old_header, old_start, old_steps = recipe_parts(before)
         if substitutions := setup_changes(old_start, start):
@@ -648,7 +717,7 @@ def check_changes(work, base):
             drivers.append(feature)
 
     changes = dict(navigation=navigation, drivers=drivers, cleared=cleared, rewritten=rewritten,
-                   setup=setup, setup_only=setup_only_edits)
+                   setup=setup, setup_only=setup_only_edits, scenarios=scenarios)
     (work / "edits").write_text(json.dumps(changes))
 
 
@@ -667,11 +736,13 @@ def repeated_setup(edits, selected, shared):
                 break
 
 
-def covered_navigation(edits, selected, shared):
+def covered_navigation(edits, selected, shared, omitted):
     if not edits["navigation"]:
         return
     drivers = {feature: (skill / "features" / (feature + ".sh")).read_text()
                for feature in edits["drivers"] if feature in selected}
+    for name in drivers.keys() & omitted.keys():
+        drivers[name] = SCENARIO.sub(lambda block: "" if block[1] in omitted[name] else block[0], drivers[name])
     for feature, changes in edits["navigation"].items():
         if feature in selected or feature in shared:
             continue
@@ -817,6 +888,9 @@ rerun_all = sys.argv[3:] == ["all"]
 recipe_edits = json.loads(pathlib.Path(sys.argv[2]).read_text()) if len(sys.argv) > 2 and not rerun_all else {}
 closeness = collections.Counter()
 callers = collections.defaultdict(list)
+caller_scopes = collections.defaultdict(set)
+unresolved = set()
+whole = set()
 edited = {}
 edit_words = collections.defaultdict(set)
 reached = set()
@@ -837,8 +911,11 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
     if revision and not prefix and int(count) and pathlib.Path(path).suffix in CODE and not rerun_all:
         removed_lines[revision[0], path].extend(["-L", f"{first},+{count}"])
     cited = cited_in(listed_path)
+    if not int(count) or pathlib.Path(path).suffix not in CODE:
+        unresolved.add(listed_path)
     if pathlib.Path(path).suffix not in CODE:
         for feature in assets.get(pathlib.Path(path).name, set()) & touches.get(listed_path, set()):
+            whole.add(feature)
             direct[feature].add(listed_path)
         if path.endswith(PROSE) or not cited:
             continue
@@ -857,6 +934,8 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         if (field := MEMBER.match(text)) and field[0].endswith(":") and field[1] in cited:
             scope_lines[listed_path, field[1]][0 if revision else 1].add(text)
             name = name or field[1]
+        if not name:
+            unresolved.add(listed_path)
         definition = name or definition
         key = (prefix, path, definition)
         if name:
@@ -871,6 +950,7 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
 
 scope_checks = collections.defaultdict(lambda: collections.defaultdict(set))
 linked_steps = collections.defaultdict(set)
+selected_steps = collections.defaultdict(set)
 links = collections.Counter()
 for path, name in scope_lines:
     for feature in cited_in(path)[name]:
@@ -893,14 +973,21 @@ for (path, name), checks in scope_checks.items():
     for feature in checks:
         target = direct if feature in selected else shared
         target[feature].add(label(path, name))
+        if not checks[feature]:
+            whole.add(feature)
+        if feature in selected:
+            for _, titles in checks[feature]:
+                selected_steps[feature].update(titles.split(", "))
 
 for feature, path, commit, step in previous_fixes(removed_lines):
+    whole.add(feature)
     direct[feature].add(f"{path} (lines from fix {commit[:12]} for {step})")
 
 for path, changes in route_changes.items():
     for feature in touches.get(path, ()):
         for route in routes.get(feature, ()):
             if route in changes or any(change.count("/") > 1 and route.endswith(change) for change in changes):
+                whole.add(feature)
                 direct[feature].add(f"{path} (route {route})")
 
 trail = dict(edited)
@@ -956,11 +1043,14 @@ while frontier:
             reached.add(source)
             for feature in cited[user]:
                 if TESTS.search(file) and steps == 1 and (rerun_all or feature in touches.get(prefix + path, ())):
+                    whole.add(feature)
                     direct[feature].add(here)
                 elif (steps == 1 and other == prefix and (other + file, user) not in scope_lines
                       and listed_dependency(feature, prefix + path, name, other + file, lines[index])):
+                    whole.add(feature)
                     direct[feature].add(f"{label(file, user)} uses {here} (listed dependency)")
                 else:
+                    caller_scopes[feature].add((other + file, user))
                     callers[feature].append((steps, label(file, user), here, *evidence(feature, file, user, edit_words[source])))
             continue
         if definition is None and is_member(lines, index):
@@ -974,16 +1064,22 @@ for feature in sorted(shared.keys() - direct.keys()):
     print("shared", feature, ", ".join(sorted(shared[feature])), ", ".join(sorted(linked_steps[feature])), sep="\t")
 
 if recipe_edits:
+    scenarios = recipe_edits["scenarios"]
+    omitted = {}
+    for feature in sorted(guarded.intersection(direct.keys() | scenarios.keys()) - whole):
+        if skip := unrelated_scenarios(feature, scenarios.get(feature)):
+            omitted[feature] = skip
+            print("omit", feature, " ".join(skip), sep="\t")
     for feature, driver in repeated_setup(recipe_edits, direct, shared):
         print("repeated", feature, "setup edits repeated in " + driver, sep="\t")
-    for feature, owners in covered_navigation(recipe_edits, direct, shared):
+    for feature, owners in covered_navigation(recipe_edits, direct, shared, omitted):
         print("repeated", feature, "navigation checked by " + owners, sep="\t")
     for feature, step in recipe_edits["cleared"]:
         if step not in linked_steps[feature]:
             print("unlinked", feature, step, sep="\t")
 
 for feature, why in sorted(direct.items(), key=lambda item: (-closeness[item[0]], item[0])):
-    print("direct", feature, ", ".join(sorted(why)), ", ".join(sorted(linked_steps[feature])), sep="\t")
+    print("direct", feature, ", ".join(sorted(why)), ", ".join(sorted(selected_steps[feature])), sep="\t")
 shortest = {feature: min(found) for feature, found in callers.items() if feature not in direct and feature not in shared}
 for feature, (steps, user, path, _, checked) in sorted(shortest.items(), key=lambda item: (item[1][3], item[0])):
     print("caller", feature, user, path, checked, steps, sep="\t")
