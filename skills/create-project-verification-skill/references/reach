@@ -43,7 +43,8 @@ CODE = set(""".ts .tsx .js .jsx .mjs .cjs .vue .svelte .py .java .kt .go .rb .ph
 PROSE = (".md", ".markdown", ".mdx", ".txt", ".rst", ".lock", ".csv", ".svg", ".png", ".jpg", ".gif", ".pdf")
 CONTROL = re.compile(r"^\s*[})\]]*\s*(?:if|else|elif|for|foreach|while|switch|try|catch|except|finally|do|with|return|when|match)\b")
 CLOSING = re.compile(r"^\s*[{})\]]+[;,]?\s*(?:\{\s*)?$|^\s*[)\]}]|^\s*(?:public|private|protected)\s*:\s*$")
-COMMENT = re.compile(r"^\s*(?://|#(?!define|include|if|else|endif)|\*|/\*|--|<!--)")
+ANNOTATIONS = ("@", "#[")
+COMMENT = re.compile(r"^\s*(?://|#(?!\[|define|include|if|else|endif)|\*|/\*|--|<!--)")
 IMPORT = re.compile(r"^\s*(?:import\b|from\b.*\bimport\b|#include|using\b|require\b|package\b)")
 CONTAINER = re.compile(r"\b(?:class|interface|struct|enum|namespace|object|module|impl|trait|record)\b")
 TESTS = re.compile(r"(^|/)((tests?|__tests__|spec|e2e)/|(test|spec)_)|[._-](test|spec)\.|Tests?\.[a-z]+$")
@@ -135,7 +136,7 @@ def annotated(lines, at):
     """The declaration that the annotation or decorator on line `at` belongs to."""
     for after in range(at + 1, len(lines)):
         text = lines[after]
-        if text.strip() and indent(text) <= indent(lines[at]) and not CLOSING.match(text) and not text.lstrip().startswith("@"):
+        if text.strip() and indent(text) <= indent(lines[at]) and not CLOSING.match(text) and not text.lstrip().startswith(ANNOTATIONS):
             return after if indent(text) == indent(lines[at]) else at
     return at
 
@@ -155,7 +156,7 @@ def enclosing(lines, index):
             level = depth[at] + 1
             continue
         level = depth[at]
-        result.append(annotated(lines, at) if text.lstrip().startswith("@") else at)
+        result.append(annotated(lines, at) if text.lstrip().startswith(ANNOTATIONS) else at)
     return result
 
 
@@ -399,7 +400,7 @@ def scope_of(lines, index, cited, edited_line):
     An edited line counts as its own scope when it opens a block, and names a definition only as a member."""
     member = edited_line and is_member(lines, index)
     own = member or (edited_line and opens_block(lines, index))
-    levels = [annotated(lines, index) if own and lines[index].lstrip().startswith("@") else index] + enclosing(lines, index)
+    levels = [annotated(lines, index) if own and lines[index].lstrip().startswith(ANNOTATIONS) else index] + enclosing(lines, index)
     definition = None
     for position, at in enumerate(levels):
         text = lines[at]
@@ -1021,7 +1022,7 @@ while frontier:
     for other, file, index in hits[:10 * MAX_USES]:
         lines = read(other, file)
         text = lines[index] if index < len(lines) else ""
-        if not text or len(text) > 400 or COMMENT.match(text) or IMPORT.match(text) or text.lstrip().startswith("@"):
+        if not text or len(text) > 400 or COMMENT.match(text) or IMPORT.match(text) or text.lstrip().startswith(ANNOTATIONS):
             continue
         if not names(name, code_of(text), False):
             continue
