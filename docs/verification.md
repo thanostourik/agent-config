@@ -43,6 +43,14 @@ uncertain coverage gaps first. An unchanged inherited gap is informational.
 The runner compares source, helper, recipe and runtime inputs with the saved
 pass and checks the evidence files before reuse.
 
+On a single checkout, `affected` also checks what changed since each recipe
+passed. If Git has that exact input snapshot and the later changes do not
+select the recipe, it stays in the branch report as checked earlier with
+no fresh proof. Unlisted inputs and changed helpers keep the full selection.
+Use `--base` to disable this comparison or `--include` to keep a particular
+recipe on changed inputs. Unexpected failures and timeouts are retried
+even when the source change would have missed them.
+
 The installed `work-phase` command and the generated copy share the app
 worktree's ignored task record. See [the review loop](../skills/peer-review-loop/SKILL.md)
 for transitions and recovery. Supported edit hooks block writes during

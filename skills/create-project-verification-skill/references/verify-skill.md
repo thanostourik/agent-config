@@ -128,7 +128,22 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside
    the checkouts or a stale marker, report why there is no local producer.
-   Reuse a pass when its inputs and saved evidence match.
+   **Previous runs.** The runner retries the last unexpected failure or
+   timeout of each recipe, including ones run by name. A passing run clears
+   the retry. A recorded known failure alone does not trigger a retry.
+
+   The runner reuses proof when inputs and evidence match. When inputs
+   changed, it can compare the current code with the commit each recipe
+   passed on. This includes a change committed immediately after the run
+   if its saved inputs match. A recipe with no new match stays in the
+   branch report as checked earlier. It gets no proof for the current code.
+   Review that list for dependencies missing from the citations and use
+   `--include` to run a check again on changed inputs.
+
+   This comparison needs intact evidence and a single checkout. An unknown
+   input, a changed verification helper or an explicit `--base` keeps the
+   branch selection. Coverage gaps and not-driven lines always use the full
+   requested diff.
 4. Choose additional features from the dry run for the same final command.
    - **Other callers.** These features cite code that calls the edited
      code directly. Each comes with that caller, and under it up to four behaviors it
@@ -183,7 +198,7 @@ commands. Wait until it finishes, then read its output once. Do not poll it or t
   app logged meanwhile (`bin/server-errors.sh`).
 - `verify affected [--dry] [--base <ref>] [--include <feature>]`: drive the selected
   recipes and named additions.
-  It skips features that passed with matching inputs and evidence. The dry run names the
+  It reports reused proof and earlier checks separately. The dry run names the
   steps citing edited code. The runner drives complete recipes. Review the other candidates as
   [Check a change](#check-a-change) describes. `--dry` only lists and drives nothing, so
   it never checks a change. `--base <ref>` compares against another ref. It exits 1 while

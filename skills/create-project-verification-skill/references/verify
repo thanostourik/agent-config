@@ -4,7 +4,7 @@
 #                           a second up restarts the app, unless every file changed since the last one is a recipe or under a folder the skill's reloads file lists
 # verify down               remove the run's environment and its lanes (cleanup.sh)
 #                           the main copy runs the app on its dev server; VERIFY_APP=build at the first up runs the production build; all and lanes always run the production build
-# verify affected [--dry]   select features from recipe and source changes against the default branch, skipping repeated setup or Maestro navigation and matching passes; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
+# verify affected [--dry]   select changed behaviors across the branch, retry failures and check what changed since each pass; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
 # verify all [--failed]     drive every feature on the production build: it brings the run up on it, first removing a run on the dev server
 #                           --failed drives only the features the last all did not pass, plus those whose recipe changed since
 # verify <feature>...       drive those features; before a feature with '# needs: <part>' it runs bin/start-<part>.sh, outside the feature's deadline
@@ -202,6 +202,58 @@ proof_of() {
   (cd "$cache/evidence/$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha1sum)
 }
 
+changes_since_pass() {
+  local base=$1 branch=$work work=$work/$1
+  [[ -f "$work/required" ]] && return 0
+  [[ ! -d "$work" ]] || return 1
+  mkdir "$work" || return 1
+  changed_in "$root" > "$work/changed" || return 1
+  awk -v folder="$skill_rel/" '
+    FILENAME != ARGV[ARGC-1] { if (/^# touches:/) for (i=3; i<=NF; i++) listed[$i]; next }
+    index($0, folder "features/") == 1 && /[.]sh$/ { next }
+    index($0, folder) == 1 || !($0 in listed) { exit 1 }
+    { print }
+  ' "$skill"/features/*.sh "$work/changed" > "$work/sources" || return 1
+  "$skill/bin/reach" --changes "$work" "$base" > /dev/null || return 1
+  source_ranges > "$work/ranges" || return 1
+  "$skill/bin/reach" "$work/ranges" "$work/edits" affected > "$work/reach" || return 1
+  awk -v folder="$skill_rel/features/" -F '\t' '
+    FILENAME == ARGV[1] { selected[$1]; next }
+    FILENAME == ARGV[2] {
+      if ($1 == "direct") { print $2; if (!($2 in selected)) missing=1 }
+      if ($1 == "shared") shared[$2]
+      if ($1 == "repeated") repeated[$2]
+      next
+    }
+    index($0, folder) == 1 {
+      feature=substr($0, length(folder)+1)
+      sub(/[.]sh$/, "", feature)
+      if (missing || !(feature in repeated)) print feature
+    }
+    END { if (missing) for (f in shared) print f }
+  ' "$branch/driven" "$work/reach" "$work/changed" > "$work/matches" || return 1
+  mv "$work/matches" "$work/required"
+}
+
+prior_pass() {
+  local feature=$1 state=$2 head=$3 revision tree
+  [[ -z "$base" && ! -f "$skill/apps" && "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
+  grep -Fxq "$feature" "$work/include" && return 1
+  git merge-base --is-ancestor "$head" HEAD || return 1
+  for revision in "$head" $(git rev-list --first-parent --reverse "$head..HEAD" | sed -n '1p'); do
+    tree=$work/tree-$revision
+    if [[ ! -f "$tree" ]]; then
+      git -c core.quotePath=false ls-tree -r --format='%(objectname)  %(path)' "$revision" > "$tree" || return 1
+    fi
+    [[ "$state" == "$(state_of "$feature" "$tree")" ]] || continue
+    changes_since_pass "$revision" || return 1
+    grep -Fxq "$feature" "$work/$revision/required" && return 1
+    echo "$revision"
+    return 0
+  done
+  return 1
+}
+
 record_pass() {
   local feature=$1
   [[ -n $(find "$cache/evidence/$feature" -type f -size +0c -print -quit) ]] || return 1
@@ -325,7 +377,16 @@ select_affected() {
     awk -F '\t' '$1 == "unlinked" { print "  " $2 ": " $3 }' "$work/reach"
   fi
   [[ ! -s "$work/include" ]] || echo "Explicitly included: $(sort -u "$work/include" | paste -sd ' ')"
-  cat "$work/affected" "$work/checks" "$work/include" | awk '!seen[$0]++' > "$work/driven"
+  : > "$work/retry"
+  if [[ "$command" == affected ]]; then
+    for file in "$cache"/drive/*/timing; do
+      [[ -f "$file" ]] && grep -Eq '^end [^ ]+ (fail|timeout)$' "$file" || continue
+      feature=$(basename "$(dirname "$file")")
+      [[ -f "$skill/features/$feature.sh" ]] && echo "$feature" >> "$work/retry"
+    done
+    [[ ! -s "$work/retry" ]] || echo "Last drive failed or timed out: $(paste -s -d ' ' "$work/retry")"
+  fi
+  cat "$work/affected" "$work/checks" "$work/include" "$work/retry" | awk '!seen[$0]++' > "$work/driven"
   awk -F '\t' 'FILENAME == ARGV[1] { driven[$0]; next } $1 == "repeated" && !($2 in driven) {
     print "Skipped " $2 " (" $3 ")"
   }' "$work/driven" "$work/reach"
@@ -1435,25 +1496,34 @@ case $command in
     result=0
     fingerprint > "$work/files"
     : > "$work/passed"
+    : > "$work/earlier"
     for feature in $(cat "$work/driven"); do
       file=$cache/passed/$feature
       last=$(cat "$cache/drive/$feature/seconds" 2>/dev/null || echo unknown)
       reason="no recorded pass"
-      if [[ -s $file ]]; then
-        reason="inputs changed"
-        if [[ $(head -n 1 "$file") == "$(state_of "$feature" "$work/files")" ]]; then
-          reason="proof missing or changed"
-          revision=$(sed -n '2p' "$file")
-          if [[ -n $revision && -n $(sed -n '3p' "$file") ]] && proof_of "$feature" 2>/dev/null | cmp -s - <(tail -n +3 "$file"); then
+      if grep -Fxq "$feature" "$work/retry"; then
+        reason="retry last failure"
+      elif [[ -s $file ]]; then
+        state=$(head -n 1 "$file")
+        revision=$(sed -n '2p' "$file")
+        reason="proof missing or changed"
+        if [[ -n $revision && -n $(sed -n '3p' "$file") ]] && proof_of "$feature" 2>/dev/null | cmp -s - <(tail -n +3 "$file"); then
+          if [[ "$state" == "$(state_of "$feature" "$work/files")" ]]; then
             reason="reuse proof from $revision"
             echo "$feature" >> "$work/passed"
+          elif previous=$(prior_pass "$feature" "$state" "$revision"); then
+            reason="no new match since pass at $previous"
+            echo "$feature" >> "$work/earlier"
+          else
+            reason="inputs changed"
           fi
         fi
       fi
       echo "$feature: $reason (previous seconds: $last)"
     done
     [[ -s "$work/passed" ]] && printf '%s\n  %s\n' "Passed on this code already, not driven again:" "$(paste -s -d ' ' "$work/passed")"
-    grep -v -x -F -f "$work/passed" "$work/driven" > "$work/todo"
+    [[ ! -s "$work/earlier" ]] || echo "Checked earlier on this branch, no new proof: $(paste -s -d ' ' "$work/earlier")"
+    grep -v -x -F -f "$work/passed" -f "$work/earlier" "$work/driven" > "$work/todo"
     [[ ! -s "$work/new" && -s "$work/todo" && -z "$dry" ]] && { drive $(cat "$work/todo"); result=$?; }
     [[ ! -s "$work/new" && -s "$work/todo" && -n "$dry" ]] && echo "verify: --dry drove nothing; without it, the $(wc -l < "$work/todo") features of the first lists are driven" >&2
     not_driven_by_change > "$work/not-driven"
