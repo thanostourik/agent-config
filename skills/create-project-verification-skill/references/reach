@@ -551,6 +551,9 @@ def navigation_edits(before, after):
             elif ((target := SCROLL.fullmatch(removed)) and (tap := TAP.match(added))
                   and (stop := WAIT.fullmatch(added[tap.end():]))):
                 edits.append((tap[1], [stop[1], target[1]]))
+            elif (TAP.fullmatch(removed) and (tap := TAP.fullmatch(added)) and end < len(b)
+                  and (stop := WAIT.fullmatch(b[end]))):
+                edits.append((tap[1], [stop[1]]))
             elif (wait and end == len(b) and k and (tap := TAP.fullmatch(b[k - 1]))
                   and (stop := WAIT.fullmatch(added)) and wait[1] != stop[1]):
                 edits.append((tap[1], [stop[1]]))
@@ -678,6 +681,44 @@ def covered_navigation(edits, selected, shared):
             yield feature, ", ".join(sorted(set(owners)))
 
 
+def previous_fixes(removed):
+    """Reconnect a step when the edit replaces lines from its one-file fix."""
+    folder = (skill / "features").relative_to(root)
+
+    def history(*args, data=None):
+        return subprocess.check_output(["git", "-C", root, *args], input=data, text=True, errors="replace")
+
+    if not removed:
+        return
+    revision = next(iter(removed))[0]
+    commits = history("log", "--format=%H", "--no-merges", "--no-ext-diff", "--no-textconv",
+                      "--diff-filter=M", "-S# known failure:", revision, "--", folder)
+    if not commits:
+        return
+    files = history("diff-tree", "--stdin", "--name-only", "-r", "--no-renames", data=commits)
+    for block in re.split(r"(?m)^(?=[0-9a-f]{40,64}$)", files):
+        if not block:
+            continue
+        commit, *names = block.splitlines()
+        if len(names) != 2:
+            continue
+        path, recipe = sorted(names, key=lambda name: (revision, name) not in removed)
+        ranges = removed.get((revision, path))
+        recipe = pathlib.Path(recipe)
+        if not ranges or recipe.parent != folder or recipe.suffix != ".sh" or recipe.stem not in expectations:
+            continue
+        patch = history("diff", "--no-ext-diff", "--no-textconv", "-U0", commit + "^", commit, "--", recipe)
+        markers = re.findall(r"^-# known failure: (.+)", patch, re.M)
+        if len(markers) != 1 or re.search(r"^\+# known failure:", patch, re.M):
+            continue
+        step = markers[0].split("|")[-1].strip()
+        if step not in step_commands(recipe.stem):
+            continue
+        blame = history("blame", "--porcelain", *ranges, revision, "--", path)
+        if re.search(rf"^{commit} ", blame, re.M):
+            yield recipe.stem, path, commit, step
+
+
 def definition(lines, start):
     end = start + 1
     while end < len(lines) and (not lines[end].strip() or indent(lines[end]) > indent(lines[start])):
@@ -780,6 +821,7 @@ edited = {}
 edit_words = collections.defaultdict(set)
 reached = set()
 changed_files = []
+removed_lines = collections.defaultdict(list)
 scope_lines = collections.defaultdict(lambda: (set(), set()))
 shared = collections.defaultdict(set)
 route_changes = collections.defaultdict(set)
@@ -792,6 +834,8 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
         changed_files.append(listed_path)
     if TESTS.search(path):
         continue
+    if revision and not prefix and int(count) and pathlib.Path(path).suffix in CODE and not rerun_all:
+        removed_lines[revision[0], path].extend(["-L", f"{first},+{count}"])
     cited = cited_in(listed_path)
     if pathlib.Path(path).suffix not in CODE:
         for feature in assets.get(pathlib.Path(path).name, set()) & touches.get(listed_path, set()):
@@ -810,6 +854,9 @@ for line in pathlib.Path(sys.argv[1]).read_text().split("\n"):
             if route.startswith("/") and re.search(r"[a-zA-Z]", route):
                 route_changes[listed_path].add(route)
         name, definition = scope_of(lines, index, cited, True)
+        if (field := MEMBER.match(text)) and field[0].endswith(":") and field[1] in cited:
+            scope_lines[listed_path, field[1]][0 if revision else 1].add(text)
+            name = name or field[1]
         definition = name or definition
         key = (prefix, path, definition)
         if name:
@@ -846,6 +893,9 @@ for (path, name), checks in scope_checks.items():
     for feature in checks:
         target = direct if feature in selected else shared
         target[feature].add(label(path, name))
+
+for feature, path, commit, step in previous_fixes(removed_lines):
+    direct[feature].add(f"{path} (lines from fix {commit[:12]} for {step})")
 
 for path, changes in route_changes.items():
     for feature in touches.get(path, ()):

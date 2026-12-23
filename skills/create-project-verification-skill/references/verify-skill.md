@@ -43,8 +43,9 @@ same mode.
 At isolation level `checks-only` there is no live drive: run the focused checks `PROJECT.md`
 names, and report every feature `blocked: no isolation`. Otherwise:
 
-1. Find the feature of the change before you write code. Its steps fail before the change
-   and pass after it.
+1. For a new request, run `verify begin` on the working branch before changing
+   code or recipes. Skip it when checking existing work. Find the feature
+   whose steps fail before the change and pass after it.
    - **A bug.** Find the one feature that shows it most directly, with `verify list` or
      by searching the recipes for the screen, route, command or message of the report.
      Take one feature also when the report names several symptoms: the others are driven
@@ -97,6 +98,12 @@ names, and report every feature `blocked: no isolation`. Otherwise:
      path literal, including multi-segment suffixes, or that list a changed
      asset and cite its filename as a source name.
 
+   **Scope of the run.** With a recorded start, selection includes all commits
+   and local changes since then, even on the first run. Earlier work gets no
+   proof. Coverage gaps and not-driven lines still use the whole branch.
+   To verify the whole branch explicitly, use `--base <default-branch>` on
+   both the dry run and the drive.
+
    **Shared code.** The runner looks for two distinct words from one expectation
    or its step labels on an edited line. One word must come from a changed token.
    A deleted line of plain text cannot establish that match. If the code gives
@@ -128,6 +135,13 @@ names, and report every feature `blocked: no isolation`. Otherwise:
    If a cleared failure has no citation of the fix at that step, add the missing
    producer to the step's expectation and repeat the dry run. For a fix outside
    the checkouts or a stale marker, report why there is no local producer.
+
+   **Earlier fixes.** If the change replaces lines from a commit that changed
+   just that source file and one recipe, the runner checks whether that commit
+   cleared a single known failure. It selects the recipe if the step still
+   exists and names the commit in the report. This needs local Git history
+   with the recipe and source together.
+
    **Previous runs.** The runner retries the last unexpected failure or
    timeout of each recipe, including ones run by name. A passing run clears
    the retry. A recorded known failure alone does not trigger a retry.
@@ -142,8 +156,7 @@ names, and report every feature `blocked: no isolation`. Otherwise:
 
    This comparison needs intact evidence and a single checkout. An unknown
    input, a changed verification helper or an explicit `--base` keeps the
-   branch selection. Coverage gaps and not-driven lines always use the full
-   requested diff.
+   selected recipes in the run.
 4. Choose additional features from the dry run for the same final command.
    - **Other callers.** These features cite code that calls the edited
      code directly. Each comes with that caller, and under it up to four behaviors it
@@ -192,6 +205,10 @@ before `peer-review --check <directory>`. The generated helper is in `bin/`.
 A drive can outlast your command timeout. Run `verify` the way your harness runs background
 commands. Wait until it finishes, then read its output once. Do not poll it or tail its logs.
 
+- `verify begin` records the current commit in each clean checkout on a branch.
+  Repeating it keeps the original start. `verify down` clears it. Without a
+  valid start or changes since then, selection uses the branch diff. A branch
+  switch or rewritten history can invalidate the start. `--base` takes priority.
 - `verify up` / `verify down`: start or reuse the run's environment, and remove it. The app
   runs on its dev server unless the first `verify up` set `VERIFY_APP=build`. A failed
   `verify up` prints the launch output of each copy that did not start, and the errors its
@@ -333,7 +350,9 @@ that prove behavior, such as a second reload to check persistence.
   - Cite each function that produces the result. If the step checks data saved
     through the app and then displayed elsewhere, include the writer and the
     reader (`notes.py: save; search.py: find`). When a step exposes a bug, cite
-    the function that caused it even if the screen lives elsewhere.
+    the function that caused it even if the screen lives elsewhere. If a
+    setting caused the failure, add its file to `# touches:` and cite the
+    key on the affected step, for example `config.js: showBanner`.
 - Each behavior gets one line, in the recipe whose step drives it. A recipe that only
   passes through a behavior another recipe drives writes no line for it: `verify uncovered`
   counts a line in any recipe.

@@ -1,16 +1,18 @@
 ## Verification
 
-Before calling work on <app> complete, verify it with
-[verify-<app>](.agents/skills/verify-<app>/SKILL.md). Run
-`.agents/skills/verify-<app>/bin/verify up`. For a bug, drive the feature that shows it
+For a new change to <app>, run `.agents/skills/verify-<app>/bin/verify begin`
+on the working branch before the first edit. Skip this when verifying work
+already underway. Follow [verify-<app>](.agents/skills/verify-<app>/SKILL.md).
+Run `verify up` before driving features. For a bug, drive the feature that shows it
 before the fix, and see it fail. Update the recipes for behavior the change adds, alters
 or removes. Drive only the changed behavior while working. Finish each drive
 before editing or reviewing. Wait for every reviewer before editing or driving.
 The outer caller owns one final regression after all reviews and simplification.
 Inspect `verify affected --dry`, then run `verify affected` once with any extra
-`--include <feature>` choices. Resolve failures and run `verify down` at the end. `verify affected` skips validated reference-only edits and drives changed recipes and the
-features that check the code it edited. Run `verify all` only when asked. A refactor is
-verified too, even though it is meant to change no behavior.
+`--include <feature>` choices. Resolve failures and run `verify down` at the end.
+`verify affected` selects changed recipes and checks of edited code since
+`begin`, or across the branch without a start. It skips validated reference
+corrections. Verify refactors too. Run `verify all` only when asked.
 
 Never attach to or change services and data the verification did not create. Report each
 driven feature as pass, fail or blocked, include proof for the feature of the change

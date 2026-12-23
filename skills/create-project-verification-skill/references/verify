@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # verify: drive this project's feature recipes. Shipped by create-project-verification-skill; never edit it in the project.
+# verify begin              record the starting commits before editing a new task; down clears them
 # verify up [--lanes N]     start or reuse the run's environment (launch.sh, then doctor.sh); --lanes N keeps exactly N extra copies for '# alone' features
 #                           a second up restarts the app, unless every file changed since the last one is a recipe or under a folder the skill's reloads file lists
 # verify down               remove the run's environment and its lanes (cleanup.sh)
 #                           the main copy runs the app on its dev server; VERIFY_APP=build at the first up runs the production build; all and lanes always run the production build
-# verify affected [--dry]   select changed behaviors across the branch, retry failures and check what changed since each pass; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
+# verify affected [--dry]   select changes since begin or across the branch, retry failures and check what changed since each pass; list the features one use from that code, and name the ones farther away; --base <ref> picks another base; fails while the change adds entry points or actions no recipe covers; ends with the expects lines the change marked not driven
 # verify all [--failed]     drive every feature on the production build: it brings the run up on it, first removing a run on the dev server
 #                           --failed drives only the features the last all did not pass, plus those whose recipe changed since
 # verify <feature>...       drive those features; before a feature with '# needs: <part>' it runs bin/start-<part>.sh, outside the feature's deadline
@@ -23,6 +24,7 @@ skill=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "$skill/../../.." && pwd)
 cache=$skill/.cache
 max_jobs="" deadline=180 budget=45 base="" dry="" lanes=""
+declare -A starts=()
 
 args=()
 while (($#)); do
@@ -109,10 +111,47 @@ default_branch() {
 has_base() { git -C "$1" rev-parse -q --verify "$base^{commit}" > /dev/null; }
 
 merge_base() {
-  local ref=$base
-  [[ -n "$ref" && -f "$skill/apps" && "$1" == "$root" ]] && ! has_base "$1" && ref=""
+  local ref=${base:-${starts[$1]:-}}
+  [[ -n "$base" && -f "$skill/apps" && "$1" == "$root" ]] && ! has_base "$1" && ref=""
   ref=${ref:-$(default_branch "$1")} || { echo "verify: no default branch in $1; pass --base <ref>" >&2; return 1; }
   git -C "$1" merge-base "$ref" HEAD 2> /dev/null || { echo "verify: no merge base of $ref in $1; pass --base <ref>" >&2; return 1; }
+}
+
+record_start() {
+  local checkout branch head dirty
+  use_start
+  for checkout in "${registered[@]}"; do
+    branch=$(git -C "$checkout" symbolic-ref -q HEAD) || continue
+    head=${starts[$checkout]:-}
+    if [[ -z "$head" ]]; then
+      dirty=$(git -C "$checkout" status --porcelain --untracked-files=normal) || return 1
+      if [[ -n "$dirty" ]]; then
+        echo "Using the whole branch for $checkout because it already has edits"
+        continue
+      fi
+      head=$(git -C "$checkout" rev-parse --verify HEAD) || return 1
+      echo "Starting at $head in $checkout"
+    fi
+    printf '%s\t%s\t%s\n' "$head" "$branch" "$checkout" >> "$work/start" || return 1
+  done
+  if [[ -s "$work/start" ]]; then
+    mv "$work/start" "$cache/start"
+  else
+    rm -f "$cache/start"
+  fi
+}
+
+use_start() {
+  local head branch checkout
+  [[ -z "$base" && -s "$cache/start" ]] || return 0
+  while IFS=$'\t' read -r head branch checkout; do
+    [[ "$head" =~ ^[0-9a-f]{40,64}$ && -n "$checkout" ]] || continue
+    printf '%s\n' "${registered[@]}" | grep -Fxq -- "$checkout" || continue
+    [[ "$branch" == "$(git -C "$checkout" symbolic-ref -q HEAD)" ]] || continue
+    git -C "$checkout" merge-base --is-ancestor "$head" HEAD 2>/dev/null || continue
+    starts[$checkout]=$head
+    echo "Task start $head in $checkout. Earlier commits have no proof from this run."
+  done < "$cache/start"
 }
 
 changed_in() {
@@ -429,6 +468,10 @@ select_affected() {
     echo "Changed files no feature names, with nothing reached (if one changes behavior a feature checks, drive that feature by name and add the file to its touches):"
     sed -n 's/^quiet\t/  /p' "$work/reach"
   fi
+  if ((${#starts[@]})); then
+    starts=()
+    changed_files > "$work/changed" || return 1
+  fi
   [[ -x "$skill/bin/entrypoints.sh" ]] || return 0
   if [[ -s "$work/uncovered" && $command == affected ]]; then
     compare_coverage || return 1
@@ -517,7 +560,7 @@ lint() {
     report() { echo "$feature: $1"; problems=1; }
     [[ "$(head -n 1 "$file")" == "# "?* ]] || report "line 1 is not a '# <summary>' comment"
     awk '!/^#/ { bad = /[^[:space:]]/; exit } END { exit bad }' "$file" || report "the '#' header lines must end with a blank line"
-    case $feature in up | down | list | lint | uncovered | affected | all | room | help) report "'$feature' is a verify command; rename the feature" ;; esac
+    case $feature in begin | up | down | list | lint | uncovered | affected | all | room | help) report "'$feature' is a verify command; rename the feature" ;; esac
     for other in "${names[@]}"; do
       [[ "$other" == "$feature"-* ]] && report "its name starts '$other': cleanup by 'verify-$feature-' would delete that feature's data; rename one"
     done
@@ -1427,16 +1470,20 @@ begin_drive() {
 }
 
 case $command in
-  up|down|all|lint|uncovered) begin_drive "$command" ;;
+  begin|up|down|all|lint|uncovered) begin_drive "$command" ;;
   room|--profile|list|affected|""|-h|help) ;;
   *) begin_drive drive ;;
 esac
 
 case $command in
+  begin)
+    (($# == 0)) || { echo "verify: begin takes no arguments" >&2; exit 2; }
+    record_start || exit 2 ;;
   up)
     up_env "$@" || exit ;;
   down)
-    down_env "$@" || exit ;;
+    down_env "$@" || exit
+    rm -f "$cache/start" ;;
   room)
     take_room ;;
   --profile)
@@ -1491,7 +1538,13 @@ case $command in
       esac
     done
     if [[ -n "$dry" ]]; then begin_drive preview; else begin_drive affected; fi
+    use_start
     changed_files > "$work/changed" || exit 2
+    if ((${#starts[@]})) && [[ ! -s "$work/changed" ]]; then
+      echo "No edits since begin. Checking the branch."
+      starts=()
+      changed_files > "$work/changed" || exit 2
+    fi
     select_affected || exit 2
     result=0
     fingerprint > "$work/files"

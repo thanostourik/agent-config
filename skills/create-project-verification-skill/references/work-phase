@@ -121,7 +121,9 @@ def change(state, command, args):
         review = kind in ("review", "delegate")
         if phase and kind != "down" and (phase in ("review", "analysis", "evidence")) != review:
             refuse(f"{kind} unavailable during {phase}")
-        if phase and not review and kind != "down" and phase not in ("focused", "final"):
+        if kind == "begin" and phase and phase != "edit":
+            refuse("record the task start before editing")
+        if phase and not review and kind not in ("down", "begin") and phase not in ("focused", "final"):
             refuse("enter focused verification first")
         if phase and kind == "affected" and phase != "final":
             refuse("only the final candidate can run affected")
@@ -132,7 +134,7 @@ def change(state, command, args):
         current = snapshot()
         if any(job["snapshot"] != current for job in active.values()):
             refuse("a reviewer is still reading an earlier snapshot")
-        if phase and kind != "down" and (state.get("drift") or state.get("candidate") != current):
+        if phase and kind not in ("down", "begin") and (state.get("drift") or state.get("candidate") != current):
             refuse("source changed, return to edit and repeat the check")
         active[key] = dict(kind=kind, pid=None if kind == "delegate" else os.getppid(), snapshot=current)
         return

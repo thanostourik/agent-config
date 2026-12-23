@@ -36,12 +36,24 @@ before calling work done, or you can invoke it directly.
 
 ### Review and verification order
 
+For a new task, run `bin/verify begin` on the working branch before editing.
+The first run selects from all commits and local edits since that point.
+It needs no previous pass and gives no credit for earlier changes. Coverage
+gaps and not-driven lines still use the whole branch. Skip `begin` when
+checking existing work. Use `--base <ref>` to override the comparison.
+
 The outer workflow owns one final `verify affected` after review and
 simplification. Use `--dry` to see reasons, previous timings and reuse.
 Repeat `--include <feature>` to add choices to this run. Resolve new or
 uncertain coverage gaps first. An unchanged inherited gap is informational.
 The runner compares source, helper, recipe and runtime inputs with the saved
 pass and checks the evidence files before reuse.
+
+If a commit cleared one known failure and changed only its recipe and one
+source file, replacing lines from that fix selects the surviving step's
+recipe. This uses Git history even when the verification cache is empty.
+For settings that cause a failure, cite the key in the step's `# expects:`
+line and list the file in `# touches:`.
 
 On a single checkout, `affected` also checks what changed since each recipe
 passed. If Git has that exact input snapshot and the later changes do not
@@ -72,6 +84,7 @@ The skill drives the app through `bin/verify`:
 
 | Command | What it does |
 |---|---|
+| `bin/verify begin` | Records a clean starting commit per checkout until `down`. Missing or invalid starts fall back to the branch diff. |
 | `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
 | `bin/verify affected [--dry] [--base <ref>] [--include <feature>]` | Selects recipes from both sides of the diff and uses changed expectations and identifiers in cited steps to distinguish checks of shared code. Skips validated reference corrections, repeated setup and Maestro navigation covered by other selected checks. The dry run explains omissions. Explicit additions always count. Warns about cleared failures without a citation of the fix, reuses passes with matching inputs and evidence, and fails on newly uncovered screens, routes or actions. |
