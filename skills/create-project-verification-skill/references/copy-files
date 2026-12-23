@@ -30,7 +30,7 @@ for group in "$@"; do
       copy_helpers verify work-phase lib.sh harvest areas reach detach brief finish
       ;;
     playwright) copy_helpers pw.sh pw-close ;;
-    maestro) copy_helpers maestro.sh ;;
+    maestro) copy_helpers maestro.sh maestro-server ;;
     *) echo "copy-files: unknown group: $group" >&2; exit 2 ;;
   esac
 done

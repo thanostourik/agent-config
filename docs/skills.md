@@ -73,11 +73,6 @@ the project root. `core` writes the shipped commands and instructions, the Claud
 stub and recorder, and the cache ignore rule. Each driver group copies only
 its executables. Project helpers, version files and recipes stay in place.
 
-The maintenance skill's `batch-maestro <skill folder>` helper lists standalone
-Maestro calls on stderr and prints a reviewable patch for adjacent literal
-flows on stdout. Run it from the project root. Maintenance checks the shell
-context and converts eligible sequences the patch misses.
-
 The maintenance skill's bundled `discover [folders...]` helper lists local Git
 repositories with tracked verification skills, once per origin or shared Git
 directory. It prints one JSON record per repository or inaccessible folder and
