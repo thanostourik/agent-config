@@ -69,7 +69,7 @@ The skill updates recipes as part of the change when the change adds, alters, or
 behavior. In a companion, those recipes are in another repo. Ask the user with your question
 tool:
 
-- **Report only:** leave the recipes as they are. Drive the affected features as they
+- **Report only:** leave the recipes as they are. Drive the features you pick as they
   stand, and list the behavior no recipe checks yet as not verified.
 - **Update now:** with a clean companion, create a branch there, update the recipes as the
   skill says, and drive. Then commit, push, open a PR in the companion, and switch the

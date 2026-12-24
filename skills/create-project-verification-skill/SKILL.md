@@ -138,6 +138,7 @@ Answer from the codebase. Ask only what you cannot observe.
   surface has no shipped driver (such as iOS or firmware), ask me whether to write one
   or leave the surface undriven, and write the answer into `PROJECT.md`'s Drivers section.
   Example: a repo with a web app and an Expo app in `apps/mobile` gets recipes for both.
+  Then set up each surface as [What each surface gets](#what-each-surface-gets) says.
 - **Run:** how the app starts locally, its dependencies, ports, seed data and sign-in.
 - **Harness:** existing end-to-end specs, sign-in or seed helpers, curl-able endpoints.
 - **Entry points:** the files that define routes, screens, commands or endpoints, found
@@ -160,6 +161,21 @@ Answer from the codebase. Ask only what you cannot observe.
   time, as "Another repo" in [`references/lifecycle.md`](references/lifecycle.md) says.
 
 If the app does not build or start as it is, fix that or report it before going on.
+
+### What each surface gets
+
+A small change should cost a small check. How small depends on what the run keeps ready
+between two checks, so build this in from the start. A project with several surfaces gets
+the row of each.
+
+| Surface | Quick look | What the run keeps ready | Side by side |
+|---|---|---|---|
+| Web UI | Open the page with a saved sign-in, take a screenshot | A dev server that reloads by itself (`reloads`), one browser, each account's storage state | Every feature, each in its own browser session |
+| API or backend | One request through the `api` helper, print the response | The app, a token per account | Every feature, each with its own tenant or prefix |
+| CLI or library | Run the command once in a throwaway folder, print its output | The build, made again only when its source changed | Every feature, each in its own folder. No lanes |
+| Phone app | A deep link or the shortest flow to the screen, `takeScreenshot` | The emulator, the installed app, its login, the bundler and Maestro | One feature per emulator |
+| Desktop app | Open the window on that view, take a screenshot | The built app and its login | Each with its own profile folder |
+| Job, worker or firmware | Trigger it once, print the row, file or log line it left | The app, with its timers shortened | Every feature, each with its own data |
 
 ## 2. Isolation
 
@@ -391,6 +407,12 @@ Write `PROJECT.md`, about 10 KB, with these sections:
   failed runs.
 - **Helpers:** one line per helper with one real call as a recipe writes it, what it checks
   or returns, and its deadline when it waits.
+- **Quick look:** for each surface, one `bin/verify look` block that works as written. It
+  starts from the sign-in the run already holds, opens one named screen, route or command by
+  the shortest way, checks that it is there and saves the proof. Say how to point it at
+  another one, such as the deep link pattern, and how long it took. Run each block before
+  you write it down. One that takes over 30 s is a defect of the setup: find what it waits
+  for, such as a sign-in that could be reused, and fix that.
 - **Focused checks:** the test, lint and type-check commands.
 - **Gotchas:** traps that hold for several features, one line each with the fix. A trap of
   one feature goes in that recipe's header instead. Start with the driver's traps. For the
@@ -580,12 +602,12 @@ drive may start: about their total time divided by the longest parallel feature.
 Then check the lifecycle once:
 
 - Run `bin/verify lint`. Fix every `# expects:` line it lists as citing code the checkouts
-  do not have: `bin/verify affected` can never select a feature through such a line.
+  do not have: `bin/verify affected` can never list a feature through such a line.
 - Commit, change one line in a function that an `# expects:` line cites, and check that
-  `bin/verify affected --dry --base HEAD` lists that feature under "Check the edited
-  code". Without `--base HEAD` on this branch, every new recipe counts as changed. Undo
-  the change. In a companion, change a copy of the app checkout instead and point
-  `APP_<NAME>` at it.
+  `bin/verify affected --base HEAD` lists that feature with that line. Undo the change. In a
+  companion, change a copy of the app checkout instead and point `APP_<NAME>` at it.
+- Run `bin/verify <feature> --until "<step>"` once for the example recipe with an early step.
+  It must stop there, clean up, and take about as long as that step's time in the full run.
 - Check that `bin/verify down` leaves nothing of the run outside `.cache/`: no process,
   port, container, browser session or file.
 

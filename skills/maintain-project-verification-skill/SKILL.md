@@ -179,6 +179,9 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 
   Wait for every writer before running lint in step 3.
 
+- **Quick look**: write that section of `PROJECT.md` as step 3 of `<generator>/SKILL.md` says,
+  with "What each surface gets" there for what each kind of project should keep ready. Run
+  every block. When one takes over 30 s, fix what it waits for.
 - **`entrypoints.sh`** and **`actions.sh`**: write or correct them as step 3 of
   `<generator>/SKILL.md` says. Once `actions.sh` prints real names, cite each action
   `bin/verify uncovered` lists on the `# expects:` line whose step drives it. Leave an
@@ -200,15 +203,13 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 
 Keep the app off until you need it. Start with `bin/verify lint`. Resolve missing
 source references against real functions as the new skill's Header rules say. Then
-run `bin/verify affected --dry --base <saved commit>` and `bin/verify uncovered`.
-If discovery requires a live app, start it first. Fix failed checks and repeat
-selection after repairs. An error or incomplete discovery never proves a clean upgrade.
+run `bin/verify affected --base <saved commit>` and `bin/verify uncovered`.
+If discovery requires a live app, start it first. Repeat both after repairs. An error
+or incomplete discovery never proves a clean upgrade.
 
-- When the dry run selects features, start the app with `bin/verify up`.
-  Save the selection for the final run. A validated reference correction alone
-  needs no drive. A production change can still select that recipe.
-- For changed helpers, drive a representative caller for each changed use, including
-  cold start. Include callers listed by the dry run even when it selected no recipes.
+- For changed helpers, start the app with `bin/verify up` and drive a representative
+  caller for each changed use, including cold start. `affected` lists the callers. A
+  recipe with only corrected references needs no drive.
 - For changes to `bin/verify`, `bin/lib.sh`, `bin/reach`, `launch.sh`, `doctor.sh`
   or `cleanup.sh`, also drive one plain feature, one marked `# alone` and one marked
   `# shares`, each when present. For startup or reuse changes run `up` twice and
@@ -250,12 +251,9 @@ To repair them:
 
 Features the upgrade cannot break are not driven, and their old failures are not this
 skill's work. Repeat `bin/verify uncovered` after repairs.
-Finish the focused measurements and repairs below before the final run. Recheck
-Maestro recipes after edits so a repair cannot leave an eligible sequence behind.
-When verification belongs to an outer review workflow, return the selection
-and smoke checks to that caller. Otherwise run `bin/verify affected --base
-<saved commit>` once for a live upgrade. Add outstanding named checks with
-`--include`. Wait for every check before editing or starting a review.
+Finish the focused measurements and repairs below first. When verification belongs to
+an outer review workflow, return the named features and smoke checks to that caller.
+Otherwise drive them together once. Wait for every check before editing or starting a review.
 On every exit run `bin/verify down` only for environments this upgrade started.
 
 ## 4. Ship and report
@@ -345,9 +343,4 @@ A timing hint alone never requires a launch, a recipe edit or a PR.
    the full expectation list, failures, negative checks and saved evidence.
    Keep only repeatable gains with equivalent proof. Remove only your own
    unsuccessful optimizations.
-6. Lint and inspect selection again. In a mobile project compare a label
-   change, a timer change and a representative multi-screen change using
-   existing diffs when available. Measure the first run without cached
-   passes separately from a repeat. Include named checks in the total.
-   Report what ran, what reused proof, remaining slow steps and any missing
-   measurements. Never claim a gain from a dry run.
+6. Lint again. Report what ran, the remaining slow steps and any missing measurements.

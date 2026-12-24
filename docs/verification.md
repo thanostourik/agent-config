@@ -36,12 +36,11 @@ before calling work done, or you can invoke it directly.
 
 ### Review and verification order
 
-The outer workflow owns one final `verify affected` after review and
-simplification. Use `--dry` to see reasons, previous timings and reuse.
-Repeat `--include <feature>` to add choices to this run. Resolve new or
-uncertain coverage gaps first. An unchanged inherited gap is informational.
-The runner compares source, helper, recipe and runtime inputs with the saved
-pass and checks the evidence files before reuse.
+The outer workflow checks what else the change could break once, after review and
+simplification. `verify affected` lists the recipes near the change with their checks and
+timings, and the agent drives only those with a result the change could alter. Resolve new
+or uncertain coverage gaps first. An unchanged inherited gap is informational. A pass on
+the same source, helper, recipe and runtime inputs with its evidence intact still counts.
 
 The installed `work-phase` command and the generated copy share the app
 worktree's ignored task record. See [the review loop](../skills/peer-review-loop/SKILL.md)
@@ -51,9 +50,10 @@ The commands reject results when they detect source changes at completion.
 
 ### Verification modes
 
-- `/verify-<app>` (default): checks the current change. For a bug, the agent first runs
-  the single affected feature to watch it fail, loops on that feature alone while coding,
-  and runs `bin/verify affected` once at the end.
+- `/verify-<app>` (default): checks the current change. The agent sizes the check to what
+  could go wrong: nothing for a change nobody can notice, one quick look for a text, color or
+  moved button, a recipe up to the step that matters for one result, and whole recipes for
+  changed behavior. For a bug, it first watches the check fail.
 - `/verify-<app> full`: runs every feature against the production build, repairs failing
   recipes, and records new recipes for any screens, routes, actions, or expected behaviors
   that are not covered yet.
@@ -66,8 +66,10 @@ The skill drives the app through `bin/verify`:
 |---|---|
 | `bin/verify up [--lanes N]` / `down` | Starts (or reuses) and tears down the isolated environment. Uses the dev server by default, or the production build when `VERIFY_APP=build` is set. A second `up` restarts the app, unless its dev server reloads every changed file (the folders the skill's `reloads` file lists). `--lanes N` adds extra copies for features that must run alone. |
 | `bin/verify <feature>...` | Runs one or more feature recipes by name. |
-| `bin/verify affected [--dry] [--base <ref>]` | Reports missing source references. Runs changed recipes (except validated source-reference corrections) plus all recipes that directly test the changed functions (reusing only passes with matching inputs and evidence). Lists recipes one call away so the agent can run any whose behavior changed, ignores features farther away, and fails if the change adds uncovered screens, routes, or actions. |
-| `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe or tested code changed since. |
+| `bin/verify <feature> --until "<step>"` | Runs one feature up to the end of that step, then cleans up. It never counts as a pass of the feature. |
+| `bin/verify look` | Runs the commands on stdin once, with the run's helpers, evidence folder and cleanup, for a change too small for a recipe. |
+| `bin/verify affected [--base <ref>]` | Lists the recipes near the change, each with the checks to weigh, their step and the time to reach it. Drives nothing. Fails if the change adds uncovered screens, routes, or actions, or breaks a recipe's code references. |
+| `bin/verify all [--failed]` | Runs every feature against the production build. `--failed` re-runs only features that failed last time, plus any whose recipe changed since. |
 | `bin/verify --profile` | Ranks each feature’s latest measurement by active time. Each drive prints its five slowest features and saves a table under `.cache/profiles/`. |
 | `bin/verify uncovered [area]` | Lists entry points, actions, and expected behaviors that no recipe covers yet, along with every item marked "not driven" and its reason. |
 | `bin/verify list` / `lint [feature...]` | Lists all feature recipes, or validates recipe rules and checks that their code citations still exist. |
