@@ -153,6 +153,10 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 - **Maestro's debug folder**: Maestro now stays running and writes none. A helper that reads
   `maestro-debug` to see what a flow did reads the `flow-<name>.*.yaml` files in
   `$VERIFY_DIR` instead: a flow that returned 0 ran every command in its file.
+- **Waits after a tap or back**: steps used to start 4 to 6 seconds apart. Read each recipe's
+  waits after a tap or `pressKey: back`. A wait for text that the previous screen also shows,
+  such as the name of the item just opened, passes before the screen changes. Wait for text
+  only the next screen has.
 - **Replace test and documentation references**: follow the behavior into application
   code. Preserve its wording and step while replacing the source with the real file
   and function. Use the enclosing named component for inline handlers. Correct
