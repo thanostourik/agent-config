@@ -43,6 +43,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 |---|---|
 | `t3-fan-out` | Starts one T3 thread and worktree per task, waits for all of them, and reports once. Use "detach" to skip waiting or "delegates" to run tasks as delegates. Both threads and delegates inherit the current thread's provider, model, and effort unless you override them. |
 | `create-jira-issue` | Drafts or creates Jira issues using your connected Jira tools. Drafting writes only the title and description for review; creating asks which project to use first if you did not name one. |
+| `jira-workflow` | Moves tickets to In Progress when implementation starts and resolves them after all required PRs merge. Asks which Jira site to use when unclear and logs work only with a supplied duration. |
 | `foblet-jira` | Tells agents how to use `foblet jira` for the Jira instances that set `"foblet": true`. Sync installs it only when one does. |
 
 ## Mobile apps
