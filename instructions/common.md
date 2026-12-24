@@ -154,8 +154,12 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
 
 ### Jira
 
-- When I ask you to implement or fix a Jira ticket, or to merge PRs associated
-  with Jira tickets, follow the `jira-workflow` skill.
+- When you start implementing a ticket, move it to In Progress.
+- When all its PRs have merged, resolve it.
+- Log work only when I give you a duration.
+- Infer the Jira instance from the ticket link or context. If multiple
+  instances are configured and it's unclear which to use, ask me using
+  the available question tool.
 
 ### Tourik mode
 
