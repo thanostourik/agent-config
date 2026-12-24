@@ -152,6 +152,15 @@ You never need to ask permission to branch, commit, push, or open a draft PR.
   layers with `gh stack rebase`, `gh stack sync`, and `gh stack push` without asking.
 - Merge layers one at a time, from the bottom up (base branch first).
 
+### Jira
+
+- When you start implementing a ticket, move it to In Progress.
+- When all its PRs have merged, resolve it.
+- Log work only when I give you a duration.
+- Infer the Jira instance from the ticket link or context. If multiple
+  instances are configured and it's unclear which to use, ask me using
+  the available question tool.
+
 ### Tourik mode
 
 - When I ask for tourik mode, follow the `tourik` skill. That grants permission for the extra
