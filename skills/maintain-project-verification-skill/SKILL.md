@@ -172,8 +172,10 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 
   Wait for every writer before running lint in step 3.
 
-- **`entrypoints.sh`** and **`actions.sh`**: write them as step 3 of `<generator>/SKILL.md`
-  says.
+- **`entrypoints.sh`** and **`actions.sh`**: write or correct them as step 3 of
+  `<generator>/SKILL.md` says. Once `actions.sh` prints real names, cite each action
+  `bin/verify uncovered` lists on the `# expects:` line whose step drives it. Leave an
+  action no step drives listed.
 - **`AGENTS.md`**: write its `## Verification` section (and the one in `CLAUDE.md`) from
   `<generator>/references/agents-verification.md`.
 - **Android app without Maestro**: when the script reports that the skill drives an Android

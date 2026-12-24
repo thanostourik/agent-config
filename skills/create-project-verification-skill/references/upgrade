@@ -168,6 +168,10 @@ mapfile -t alone < <(grep -l '^# alone' "$skill"/features/*.sh 2> /dev/null | xa
 [[ -x "$skill/bin/entrypoints.sh" ]] || todo+=("Write $skill/bin/entrypoints.sh, one '<entry point><TAB><file>' per line.")
 grep -q -s 'detach' "$skill/bin/launch.sh" || todo+=("Start every process that must outlive the command that starts it, in bin/launch.sh and in each helper that restarts one, through bin/detach, with its input and output redirected (the generator's step 3).")
 [[ -x "$skill/bin/actions.sh" ]] || todo+=("Write $skill/bin/actions.sh, one '<action><TAB><file>' per line (the generator's step 3).")
+invented=$("$skill/bin/actions.sh" 2> /dev/null | while IFS=$'\t' read -r name file; do
+  [[ -f "$file" ]] && ! grep -q -w -F -e "$name" "$file" && echo "  $name ($file)"
+done || true)
+[[ -z "$invented" ]] || todo+=("Correct $skill/bin/actions.sh, which prints names their file does not hold, so no '# expects:' line can cite them. For an inline handler, print the enclosing named component. Then cite the names bin/verify uncovered lists in the recipes whose steps drive them:"$'\n'"$invented")
 if [[ -f AGENTS.md ]] && ! grep -q -- '--include <feature>' AGENTS.md; then
   todo+=("Refresh the verification section from references/agents-verification.md. Preserve project checks and limitations.")
 fi
