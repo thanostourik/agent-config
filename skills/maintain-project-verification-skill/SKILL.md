@@ -18,7 +18,7 @@ When you need me to make a choice before you can continue, use your question too
 have one, or ask in your reply if you don't. If the question gets no answer, ask again in
 your reply and wait. Do not answer it yourself.
 
-`<maintenance>` is this skill's folder. `<generator>` is the adjacent
+`<generator>` is the adjacent
 `create-project-verification-skill/` folder. `<skill>` is the project's selected
 `.agents/skills/verify-<app>` folder.
 
@@ -150,6 +150,13 @@ checked even when the script does not list them. Do them after the `launch.sh` i
 - **References to the removed scripts**: remove them. A helper that reads the old runner's
   files, such as an `observe.sh` reading `.cache/drive/<feature>/steps/`, reads
   `$VERIFY_DIR/log` and `$EVIDENCE` instead.
+- **Maestro's debug folder**: Maestro now stays running and writes none. A helper that reads
+  `maestro-debug` to see what a flow did reads the `flow-<name>.*.yaml` files in
+  `$VERIFY_DIR` instead: a flow that returned 0 ran every command in its file.
+- **Waits after a tap or back**: steps used to start 4 to 6 seconds apart. Read each recipe's
+  waits after a tap or `pressKey: back`. A wait for text that the previous screen also shows,
+  such as the name of the item just opened, passes before the screen changes. Wait for text
+  only the next screen has.
 - **Replace test and documentation references**: follow the behavior into application
   code. Preserve its wording and step while replacing the source with the real file
   and function. Use the enclosing named component for inline handlers. Correct
@@ -196,10 +203,6 @@ source references against real functions as the new skill's Header rules say. Th
 run `bin/verify affected --dry --base <saved commit>` and `bin/verify uncovered`.
 If discovery requires a live app, start it first. Fix failed checks and repeat
 selection after repairs. An error or incomplete discovery never proves a clean upgrade.
-
-For every skill with `maestro-version`, [batch all eligible Maestro flows](#batch-all-eligible-maestro-flows)
-before deciding whether the upgrade needs a live run. This applies even when the
-shipped files are current, the dry run selected nothing or the profile is empty.
 
 - When the dry run selects features, start the app with `bin/verify up`.
   Save the selection for the final run. A validated reference correction alone
@@ -274,8 +277,6 @@ When step 3 finished, report:
 
 - what the script changed, and what you did from its list;
 - each drive with its command, number of features and time;
-- for Maestro, the number of sequences batched and recipes changed, and the
-  reason for each adjacent sequence left separate, grouped by reason;
 - the features the recorders repaired, the expectations that now have a step, each known
   failure, and the dead code whose lines you deleted.
 
@@ -310,43 +311,10 @@ smaller suites always going first. During live proof, compare the queue waits
 and active time separately. Tell the user if other projects sharing the runtime
 directory still need upgrades. Older runners can bypass the shared limit.
 
-## Batch all eligible Maestro flows
-
-1. From the project root, list standalone calls on stderr and save a proposed
-   patch for common literal flows.
-
-   ```bash
-   <maintenance>/batch-maestro <skill> > <skill>/.cache/upgrade/maestro.patch
-   ```
-
-2. Inspect every recipe in `<skill>/features/` for consecutive Maestro calls,
-   including cases the patch and lint miss. Use "Android batches" in the
-   generated `SKILL.md`. Group each longest safe sequence, including multiple
-   sequences in one recipe, calls within a step and calls adjoining existing
-   batches. Keep shell setup in its original step. Never cross a shell command,
-   condition, evidence move, actor change or other boundary that requires
-   separate launches. Check for shell expansion, relative paths, duplicate
-   screenshot names and state shared between flows.
-3. If any sequence qualifies, run `bin/verify up` and save a warm baseline
-   for every recipe to convert, including its profile, step order, assertions,
-   failures and evidence. Reuse matching measurements. Review the patch against
-   the original shell context. Remove unsafe hunks and run
-   `git apply <skill>/.cache/upgrade/maestro.patch` if the patch is nonempty.
-   Convert remaining eligible sequences yourself. Keep every expectation, label,
-   intent, command, timeout and screenshot in order. Never sample by duration
-   or drop a conversion because timing is noisy.
-4. Repeat lint and dry selection. Drive every converted recipe by name on the
-   same inputs and compare the baseline, including Maestro calls and active
-   time. Resolve differences in proof or failure location before finishing.
-   Rerun the helper. Finish only when every remaining sequence has a concrete
-   reason to stay separate. If conversion or proof is blocked, follow the
-   blocked path in "Ship and report". Respect explicit user scope limits.
-
 ## Optimize expensive recipes
 
 During step 3 of each live upgrade, including each skill in a batch, do this before
-teardown. This section covers additional optimizations after mandatory Maestro
-batching. Follow the user's scope. A clean no-op or static-only check stays static.
+teardown. Follow the user's scope. A clean no-op or static-only check stays static.
 A timing hint alone never requires a launch, a recipe edit or a PR.
 
 1. Rank candidates by active time from `bin/verify --profile` and the upgrade

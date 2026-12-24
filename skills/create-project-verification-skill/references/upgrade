@@ -15,10 +15,11 @@ fi
 [[ -d "$skill" && -e .git ]] || { echo "upgrade: run it from the repository root, with an existing skill folder" >&2; exit 2; }
 app=${skill##*/verify-}
 keep=$skill/.cache/upgrade
+[[ -f "$skill/maestro-version" && ! -e "$skill/bin/maestro-server" ]] && faster_steps=1
 mkdir -p "$keep" "$skill/bin" "$skill/features"
 todo=()
-for helper in verify lib.sh work-phase pw.sh maestro.sh; do
-  [[ $helper == maestro.sh && ! -f "$skill/maestro-version" ]] && continue
+for helper in verify lib.sh work-phase pw.sh maestro.sh maestro-server; do
+  [[ $helper == maestro* && ! -f "$skill/maestro-version" ]] && continue
   [[ $helper == pw.sh && ! -f "$skill/pw-version" ]] && continue
   if ! cmp -s "$shipped/$helper" "$skill/bin/$helper"; then
     todo+=("During live proof, follow 'Optimize expensive recipes' in the maintenance skill. Start with the profile and lint hints.")
@@ -156,6 +157,9 @@ stale=$(grep -l -E 'steps\.sh|drive\.sh|rec\.sh|find\.sh|maintain-verify|\.cache
 [[ -n "$stale" ]] && todo+=("Remove references to the removed scripts in: $(echo $stale).")
 mapfile -t joined < <(grep -l -E '\$PWD/\$\{?(evidence|EVIDENCE)' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename)
 ((${#joined[@]})) && todo+=("These recipes join \$PWD to an evidence path, which is absolute now: ${joined[*]}.")
+debug=$(grep -r -I -l 'maestro-debug' "$skill"/bin "$skill"/features 2> /dev/null || true)
+[[ -z "$debug" ]] || todo+=("Read the flow files instead of Maestro's debug folder, which is gone, in: $(echo $debug).")
+[[ -n "${faster_steps:-}" ]] && todo+=("Android steps now start at once. Correct each wait that only passed because they were slow, as 'Waits after a tap or back' says.")
 legacy=$("$skill/bin/reach" --legacy)
 [[ -z "$legacy" ]] || todo+=("Replace test and documentation references with production functions, preserving each behavior and step:"$'\n'"$legacy")
 mapfile -t empty < <(grep -L -E '^# touches:[[:space:]]*[^[:space:]]' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename | sed 's/\.sh$//')
