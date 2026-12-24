@@ -173,7 +173,7 @@ the row of each.
 | Web UI | Open the page with a saved sign-in, take a screenshot | A dev server that reloads by itself (`reloads`), one browser, each account's storage state | Every feature, each in its own browser session |
 | API or backend | One request through the `api` helper, print the response | The app, a token per account | Every feature, each with its own tenant or prefix |
 | CLI or library | Run the command once in a throwaway folder, print its output | The build, made again only when its source changed | Every feature, each in its own folder. No lanes |
-| Phone app | A deep link or the shortest flow to the screen, `takeScreenshot` | The emulator, the installed app, its login, the bundler and Maestro | One feature per emulator |
+| Phone app | A deep link or the shortest flow to the screen, `takeScreenshot` | The emulator, the installed app, its login, the bundler and Maestro | One feature per emulator, on several emulators |
 | Desktop app | Open the window on that view, take a screenshot | The built app and its login | Each with its own profile folder |
 | Job, worker or firmware | Trigger it once, print the row, file or log line it left | The app, with its timers shortened | Every feature, each with its own data |
 
@@ -366,6 +366,18 @@ For an Android app, drive it with Maestro through the shipped `bin/maestro.sh`:
   scheme, `exp+<slug>://expo-development-client/?url=<bundler URL>`, not through the app's
   scheme. `expo prebuild` writes `android/` and edits `package.json`: build in a copy of the
   app, or put `package.json` back after the build.
+- One emulator runs one feature at a time, so a phone project gets its speed from several.
+  Mark every phone feature `# alone: one emulator, one app session`, and make each lane a
+  complete copy: its own emulator, ADB server, bundler, backend, accounts and app data. The
+  runner starts lanes when the picked features are worth it, and keeps them until
+  `verify down`.
+  - Every helper finds its copy's record through `$VERIFY_RUN_ID` or `$VERIFY_LANE`. One
+    fixed file, such as `.cache/active.json`, limits the project to one emulator for good.
+  - Lanes share the built APK and backend image. The first copy builds under a lock, the
+    others install.
+  - Two copies that start together must not pick the same emulator port: hold a lock from
+    the port's choice until the emulator listens, or give each lane a range of its own.
+  - Start the backend while Android boots.
 - In a project with another driven surface, the phone side is a part of its own. What the
   points above give `launch.sh` and `doctor.sh` goes into `bin/start-phone.sh`, with the
   sign-in, and each phone feature carries `# needs: phone`. The run has one emulator, so each also
@@ -597,7 +609,8 @@ Each drive defaults to one job per core. The shared Linux queue also checks memo
 CPU pressure before starting features. Write a `jobs` file only when the project needs a lower
 limit, such as a service with few connections. When `# alone` features remain and two
 copies do not clash on ports, write into the skill's `lanes` file the most extra copies a
-drive may start: about their total time divided by the longest parallel feature.
+drive may start: about their total time divided by the longest parallel feature. A phone
+project writes at least 2. The runner starts fewer when memory is short.
 
 Then check the lifecycle once:
 

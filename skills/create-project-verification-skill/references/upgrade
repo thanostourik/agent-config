@@ -167,7 +167,8 @@ mapfile -t empty < <(grep -L -E '^# touches:[[:space:]]*[^[:space:]]' "$skill"/f
 mapfile -t bare < <(grep -l -E '^# alone[[:space:]]*$' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename | sed 's/\.sh$//')
 ((${#bare[@]})) && todo+=("Give each '# alone' its reason ('# alone: <the shared state it changes>'), or give the feature its own namespace and drop the line, in: ${bare[*]}.")
 mapfile -t alone < <(grep -l '^# alone' "$skill"/features/*.sh 2> /dev/null | xargs -r -n1 basename | sed 's/\.sh$//')
-((${#alone[@]})) && todo+=("For each '# alone' feature, read what it changes: when only features that change the same state clash with it, replace the line with '# shares: <group>: <that state>', the same group for each of them, so they take turns while other features run beside them. Keep '# alone' only when every feature clashes with it, such as a clock change or a restart. In: ${alone[*]}.")
+[[ -f "$skill/maestro-version" && ! -x "$skill/bin/start-phone.sh" ]] && phone_only=1
+[[ -z "${phone_only:-}" ]] && ((${#alone[@]})) && todo+=("For each '# alone' feature, read what it changes: when only features that change the same state clash with it, replace the line with '# shares: <group>: <that state>', the same group for each of them, so they take turns while other features run beside them. Keep '# alone' only when every feature clashes with it, such as a clock change or a restart. In: ${alone[*]}.")
 ((${#folders[@]})) && todo+=("Replace the folder of each of these apps in $skill/apps with the repo path its git remote ends in, such as client-org/shop: ${folders[*]}.")
 [[ -x "$skill/bin/entrypoints.sh" ]] || todo+=("Write $skill/bin/entrypoints.sh, one '<entry point><TAB><file>' per line.")
 grep -q -s 'detach' "$skill/bin/launch.sh" || todo+=("Start every process that must outlive the command that starts it, in bin/launch.sh and in each helper that restarts one, through bin/detach, with its input and output redirected (the generator's step 3).")
@@ -176,6 +177,9 @@ invented=$("$skill/bin/actions.sh" 2> /dev/null | while IFS=$'\t' read -r name f
   [[ -f "$file" ]] && ! grep -q -w -F -e "$name" "$file" && echo "  $name ($file)"
 done || true)
 [[ -z "$invented" ]] || todo+=("Correct $skill/bin/actions.sh, which prints names their file does not hold, so no '# expects:' line can cite them. For an inline handler, print the enclosing named component. Then cite the names bin/verify uncovered lists in the recipes whose steps drive them:"$'\n'"$invented")
+if [[ -n "${phone_only:-}" ]] && (($(cat "$skill/lanes" 2> /dev/null || echo 0) == 0)); then
+  todo+=("Every phone feature waits for one emulator. Let each lane start its own copy, as the generator's step 3 says for an Android app, and change every helper and recipe that reads the run's one record file. Then write 2 into $skill/lanes, which allows up to three emulators.")
+fi
 grep -q -s '^## Quick look' "$skill/PROJECT.md" || todo+=("Add a Quick look section to PROJECT.md: one tested 'bin/verify look' block per surface (the generator's step 3).")
 if [[ -f AGENTS.md ]] && ! grep -q 'verify look' AGENTS.md; then
   todo+=("Refresh the verification section from references/agents-verification.md. Preserve project checks and limitations.")
