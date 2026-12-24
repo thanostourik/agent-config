@@ -1416,6 +1416,7 @@ case $command in
     ((result == 2)) && { cat "$cache/look.out" >&2; exit 2; }
     grep -v '^== Clean up' "$cache/drive/look/log"
     find "$cache/evidence/look" -type f 2> /dev/null
+    find "$cache/drive/look" -name '*.png'
     if ((result)); then echo "look: failed at: $(head -n 1 "$cache/drive/look/error" 2> /dev/null)"; else echo "look: ran in $(cat "$cache/drive/look/seconds")s"; fi
     exit $result ;;
   *)
