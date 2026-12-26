@@ -145,7 +145,7 @@ fi
 [ "$(field isDraft)" = false ] || die "$url is a draft"
 [[ $url == */"$repo"/pull/* ]] || die "$url does not belong to origin ($repo)"
 [ "$branch" != main ] || die "the PR's head branch is main"
-base_worktree=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$base" '/^worktree /{path = substr($0, 10)} $0 == ref {print path; exit}')
+base_worktree=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$base" '/^worktree /{path = substr($0, 10)} $0 == ref {print path}')
 [ "$linked" = yes ] || [ -z "$base_worktree" ] || die "$base is checked out in $base_worktree, so this checkout cannot switch to it"
 [ "$(git branch --show-current)" = "$branch" ] || die "the current branch is not the PR's head branch ($branch)"
 
