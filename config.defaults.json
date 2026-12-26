@@ -28,6 +28,7 @@
     "foblet-jira": { "enabled": true },
     "grill-me": { "enabled": true },
     "html-communication": { "enabled": true },
+    "in-your-own-words": { "enabled": true },
     "maintain-project-verification-skill": {
       "enabled": true,
       "defaults": { "provider": "claude", "model": "claude-sonnet-5-6", "effort": "medium" }
