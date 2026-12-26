@@ -36,6 +36,7 @@ To add a skill or choose which tools get it, see [Adding a skill](configuration.
 | `html-communication` | Presents a plan, report, comparison, or UI mockup as one readable HTML file. |
 | `draftie` | Uploads an HTML file to draftie and returns its link, or reads, updates, or deletes an existing draft from a draftie link. Needs `npx draftie auth login` once. |
 | `bro` | *Manual.* Restates the last message in plain language, without jargon. |
+| `in-your-own-words` | *Manual.* Restates your goals and the problem you want to solve, and flags any assumptions the agent is making. |
 
 ## Coordination and tickets
 
