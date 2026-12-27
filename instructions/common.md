@@ -35,6 +35,8 @@
 - Prefer fewer tickets, each covering a complete outcome you can verify independently.
   Keep closely coupled decisions together. Split further when complexity, dependencies,
   ownership or risk justify it.
+- Put acceptance criteria where the behavior can be verified. Don't require an
+  intermediate step to prove an outcome that depends on later work.
 - Plan tickets, agent assignments and PRs separately. One assignment can cover several
   tickets, and one ticket can take several PRs.
 - Parallelize work where decisions can be made independently. When several tasks need
