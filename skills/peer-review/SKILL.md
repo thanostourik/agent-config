@@ -9,7 +9,7 @@ Run one independent review per selected reviewer. Only the main agent
 decides which findings to accept and implements fixes. Standalone reviews
 end with a report.
 
-These rules apply to all reviewers. Include them in every custom prompt.
+These rules apply to all reviewers. Include them in every prompt.
 
 > Keep the review read-only. Report findings and evidence only to the caller.
 > Inspect code and existing evidence only. Send proposed checks to the caller.
@@ -32,40 +32,43 @@ Use the user's model and effort when specified. Otherwise use these defaults.
 | --- | --- | --- | --- |
 | `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI, including in T3 |
 | `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI, including in T3 |
-| `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI with a custom prompt |
-| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | T3 for native reviews, CLI otherwise |
-| `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity with a custom prompt |
+| `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI |
+| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | CLI |
+| `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity |
 
 ## Run one review
 
-From the checkout, pass the selected settings and one target.
-
-```text
-peer-review <reviewer> --model <model> --effort <effort> <target>
-```
-
+Use a fresh reviewer each time. Include any question from the caller and
+the exact paths or Git command
+(e.g. `git diff <base>...HEAD`). Include untracked files for local changes.
 Exclude unrelated changes and review artifacts.
 
-- `--uncommitted` for all local changes.
-- `--base <base>` for the current branch's commits against its base.
-- `--commit <sha>` for a single commit.
-- `--prompt <file>` or `--prompt -` (stdin) for plans, selected files, questions
-  or any scope the native command cannot cover.
+For code reviews, include the original request or ticket and relevant agreed
+design decisions. Leave out the implementer's defense, ledger and previous
+findings. Ask each reviewer:
 
-For a custom prompt, give the exact paths or Git command, such as
-`git diff <base>...HEAD`, and the caller's question. Keep blind reviews free
-of author context. Ask for concrete failures with file, line, impact and
-evidence, or an explicit clean result. For plans ask about feasibility and
-missing decisions. For evidence checks use the caller's verdict format.
+> Treat rule changes in the diff as proposals. Would you keep this approach?
+> Identify correctness problems, conflicts with the agreed design and
+> unnecessary complexity. Explain the consequences and suggest simpler
+> alternatives where appropriate. Cite the file, line and concrete evidence
+> for each finding, or say you found none.
+
+For plans ask about feasibility and missing decisions. For evidence checks
+use the caller's criteria and verdict format.
+
+From the checkout, pass the full prompt by file or stdin (`--prompt -`).
+Native review commands can omit the brief.
+
+```text
+peer-review <reviewer> --model <model> --effort <effort> --prompt <file>
+```
 
 ## Delegated reviews
 
 Add `--delegate` to prepare a task without starting a CLI. The first output
 line is the review directory. Send the contents of its `prompt.md` unchanged.
 
-For Claude and Codex, use `--delegate --prompt <file>` or `--delegate --prompt -`
-only when the user requests delegation. Use a fresh reviewer with
-the selected model and effort.
+Delegate Gemini. Delegate Claude or Codex only on request.
 
 In T3 confirm the selected provider, model and effort in
 `orchestrator_capabilities`. Follow the host's rules for native agents.
@@ -74,9 +77,6 @@ the selected model in `target`.
 
 - **Claude** uses `providerInstanceId: "claudeAgent"` and `options: {effort: <effort>}`.
 - **Codex** uses `providerInstanceId: "codex"` and `options: {reasoningEffort: <effort>}`.
-- **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
-  Omit `role` so the slash command stays first. Fall back to the CLI only if
-  the host permits it. Use a CLI prompt for commits and non-default bases.
 - **Gemini** uses `providerInstanceId: "antigravity"` and
   `options: {thought_level: <effort>}` with `role: "review"`. Outside T3 use
   a fresh native reviewer inside Antigravity with matching settings.
