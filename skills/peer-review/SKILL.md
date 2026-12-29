@@ -5,59 +5,43 @@ description: Use when the user asks for a peer review or a review by Codex, Clau
 
 # Peer review
 
-Run one independent review per selected reviewer. Only the main agent
-decides which findings to accept and implements fixes. Standalone reviews
-end with a report.
-
-These rules apply to all reviewers. Include them in every prompt.
-
-> Keep the review read-only. Report findings and evidence only to the caller.
-> Inspect code and existing evidence only. Send proposed checks to the caller.
-> Never start another `peer-review` or `peer-review-loop`.
+Run fresh, independent reviewers in parallel. Only the main agent decides
+what to fix. Standalone reviews end with a report.
 
 ## Choose reviewers
 
-Use only the reviewers the user names. Otherwise pick from this ordered list:
-`{{defaults.reviewers}}` (`none` means an empty list). If the list is empty,
-report it and stop.
+Use the reviewers the user names. Otherwise take the first two outside your
+provider from `{{defaults.reviewers}}` (`none` means empty, report and stop).
+Replace failed defaults with the next available reviewer, your own provider
+last. Both Grok entries count as Grok.
 
-Start the first two that are not your own provider. If one cannot run or
-fails, start the next in the list in its place, with your own provider last.
-Your own provider is `claude` for Claude, `codex` for GPT, `gemini` for Gemini
-and `grok` or `cursor-grok` for Grok.
-
-Use the user's model and effort when specified. Otherwise use these defaults.
+User choices override these defaults.
 
 | Reviewer | Model | Effort | How to run |
 | --- | --- | --- | --- |
-| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI, including in T3 |
-| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI, including in T3 |
+| `codex` | `{{providers.codex.model}}` | `{{providers.codex.effort}}` | CLI |
+| `claude` | `{{providers.claude.model}}` | `{{providers.claude.effort}}` | CLI |
 | `cursor-grok` | `{{providers.cursor-grok.model}}` | `{{providers.cursor-grok.effort}}` | CLI |
-| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | CLI |
+| `grok` | `{{providers.grok.model}}` | `{{providers.grok.effort}}` | T3 when available, CLI otherwise |
 | `gemini` | `{{providers.gemini.model}}` | `{{providers.gemini.effort}}` | Antigravity |
 
 ## Run one review
 
-Use a fresh reviewer each time. Include any question from the caller and
-the exact paths or Git command
-(e.g. `git diff <base>...HEAD`). Include untracked files for local changes.
-Exclude unrelated changes and review artifacts.
+Include the exact target, the caller's question and read-only instructions.
+Reviewers inspect code and existing evidence, leaving checks, edits and
+further delegation to the caller.
 
-For code reviews, include the original request or ticket and relevant agreed
-design decisions. Leave out the implementer's defense, ledger and previous
-findings. Ask each reviewer:
+For code, share the original request or ticket and agreed design decisions.
+Omit the implementer's defense, ledger and prior findings. Ask:
 
-> Treat rule changes in the diff as proposals. Would you keep this approach?
-> Identify correctness problems, conflicts with the agreed design and
-> unnecessary complexity. Explain the consequences and suggest simpler
-> alternatives where appropriate. Cite the file, line and concrete evidence
-> for each finding, or say you found none.
+> Would you keep this approach given the requirements? Treat rule changes
+> in the diff as proposals. Explain any bugs, design conflicts or unnecessary
+> complexity with concrete evidence and suggest simpler alternatives where useful.
 
-For plans ask about feasibility and missing decisions. For evidence checks
-use the caller's criteria and verdict format.
+For plans, consider feasibility and missing decisions. For evidence checks,
+use the caller's verdict format.
 
-From the checkout, pass the full prompt by file or stdin (`--prompt -`).
-Native review commands can omit the brief.
+Pass the full prompt from the checkout by file or stdin (`--prompt -`).
 
 ```text
 peer-review <reviewer> --model <model> --effort <effort> --prompt <file>
@@ -65,49 +49,31 @@ peer-review <reviewer> --model <model> --effort <effort> --prompt <file>
 
 ## Delegated reviews
 
-Add `--delegate` to prepare a task without starting a CLI. The first output
-line is the review directory. Send the contents of its `prompt.md` unchanged.
-
-Delegate Gemini. Delegate Claude or Codex only on request.
-
-In T3 confirm the selected provider, model and effort in
-`orchestrator_capabilities`. Follow the host's rules for native agents.
-When using `delegate_task`, pass `mode: "async"` and
-the selected model in `target`.
+Add `--delegate` for Gemini, Grok in T3, or Claude and Codex on request.
+Send the generated `prompt.md` unchanged. In T3 check `orchestrator_capabilities`
+and use `delegate_task` with `mode: "async"` and the selected model in `target`.
 
 - **Claude** uses `providerInstanceId: "claudeAgent"` and `options: {effort: <effort>}`.
 - **Codex** uses `providerInstanceId: "codex"` and `options: {reasoningEffort: <effort>}`.
+- **Grok** uses `providerInstanceId: "grok"` and `options: {reasoningEffort: <effort>}`.
 - **Gemini** uses `providerInstanceId: "antigravity"` and
   `options: {thought_level: <effort>}` with `role: "review"`. Outside T3 use
-  a fresh native reviewer inside Antigravity with matching settings.
-  Otherwise report Gemini unavailable.
+  a native Antigravity reviewer with matching settings or report it unavailable.
 
-Save each completed delegate's report as `<directory>/report.md`.
-After every delegate stops, including failures, run `peer-review --check <directory>`
-for it. A missing or empty report releases the reservation and fails the check.
-Report unexpected changes and leave them alone.
+The first output line gives the review directory. Save the delegate's result
+as `report.md` there. Once the delegate stops, always run
+`peer-review --check <directory>` to release the reservation, even on failure.
 
 ## Coordinate and report
 
-If a task was interrupted, use `work-phase status` to check active owners.
-Run `work-phase recover` for dead local jobs. For delegates confirm termination
-before `peer-review --check <directory>`. The generated helper is in `bin/`.
+Run CLI jobs in resumable sessions without timeouts. Wait for completion.
+After interruptions use `work-phase status` and `work-phase recover` for dead
+local jobs. Never silently change reviewers, settings or permissions.
 
-Start all selected reviewers in parallel. Run CLI jobs in resumable sessions
-without a time limit. Keep their IDs and follow completion notifications.
-Without notifications, check status with short waits. Investigate suspected hangs
-through logs and process state. Silence alone proves nothing.
+Read the full reports. A missing, incomplete or off-target review failed.
+Discard results if sources changed. Report unexpected changes without
+reverting them. Include the target, reviewers, replacements, settings and gaps.
 
-Read each delegate result or CLI report and any full
-findings file it names. The CLI prints its directory first and saves
-`report.md` and `run.log` there. Never silently change reviewer, model,
-effort or permissions.
-
-A finished report is a completed review. Discard results if sources changed during review. Report blocked actions. Mention those notes as
-gaps if they affect the findings. A review failed only if it produced no
-report, stopped partway or never inspected the target.
-
-Report the target, reviewers, replacements, models, effort and gaps. In a loop return the
-findings to the main agent for assessment. For standalone reviews verify
-findings against the source, combine duplicates and distinguish confirmed
-problems from unresolved concerns and disagreements.
+In a loop return findings to the main agent. Standalone, check findings
+against the source, combine duplicates and separate confirmed problems
+from open concerns and disagreements.

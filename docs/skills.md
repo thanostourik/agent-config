@@ -119,7 +119,7 @@ and report. A nonzero exit means there is no finished review. Inspect
 `run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
 of the report. Source changes during a review invalidate its result.
 
-Add `--delegate` for Gemini or when asked to delegate Claude or Codex.
+Add `--delegate` for Gemini, Grok in T3, or Claude and Codex on request.
 Send the prepared `prompt.md` through the host. Save the finished report in
 `<directory>/report.md`. Run `peer-review --check <directory>` when the delegate
 stops. This releases the reservation even when no report arrived.
