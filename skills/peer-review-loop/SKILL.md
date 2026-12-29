@@ -89,12 +89,12 @@ A successful `verify` drive or look records the final result. For a project
 without that runner, or when the change needs no drive, use `work-phase run`
 for the final checks instead.
 Enter `work-phase evidence`. Use peer-review's custom prompt with a fresh instance of the first active
-reviewer. Give it only the original ticket or user request verbatim (or
-`.scratch/<branch>/criteria.md` if neither exists), raw evidence paths
-and this question:
+reviewer. Give it only the original request and relevant tickets verbatim
+(or `.scratch/<branch>/criteria.md` if neither exists), the agreed PR scope
+and design, raw evidence paths and this question:
 
-> For each criterion, does the evidence show it working? Answer "shown",
-> "not shown" or "shows a bug" and cite the file.
+> Does the evidence show each outcome this PR owns? For each, answer
+> "shown", "not shown" or "shows a bug" and cite the file.
 
 After a failed final check, missing proof or a confirmed bug, return through
 edit and focused before re-entering final. Later passes cannot clear a failure.
