@@ -22,13 +22,25 @@
   repository conventions for naming, file placement, and patterns.
 - Investigate what you can yourself before asking me. Ask me for decisions, not information
   you can find.
-- If the task is too broad to complete reliably, propose a concrete split.
 - Never revert, overwrite, or commit my uncommitted local work without asking me first.
 - For commands that may take more than five minutes, set a timeout or run them in the
   background and check their progress.
 - Treat follow-up feedback as part of the original requirements. Rework the solution as if
   you knew about it from the start. Don't layer special cases, flags, or wrappers onto
   earlier work.
+
+## Planning work
+
+- If the task is too broad to complete reliably, propose a concrete split.
+- Prefer fewer tickets, each covering a complete outcome you can verify independently.
+  Keep closely coupled decisions together. Split further when complexity, dependencies,
+  ownership or risk justify it.
+- Put acceptance criteria where the behavior can be verified. Don't require an
+  intermediate step to prove an outcome that depends on later work.
+- Plan tickets, agent assignments and PRs separately. One assignment can cover several
+  tickets, and one ticket can take several PRs.
+- Parallelize work where decisions can be made independently. When several tasks need
+  a new shared pattern, consider implementing it in one working feature first.
 
 ## Plans & AI workflow artifacts
 
