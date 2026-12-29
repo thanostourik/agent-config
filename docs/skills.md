@@ -107,18 +107,19 @@ From the checkout, pass the model and effort explicitly. The skill supplies
 them from [provider settings](configuration.md#models-and-effort) when an agent calls the script.
 
 ```sh
-peer-review codex --model "$model" --effort "$effort" --base origin/main
+peer-review codex --model "$model" --effort "$effort" --prompt .scratch/review.md
 ```
 
-Use `--uncommitted`, `--commit <sha>` or `--prompt <file>` instead of
-`--base <base>` for other targets. The command prints the review directory
+Write the [review prompt](../skills/peer-review/SKILL.md#run-one-review) in
+`.scratch/review.md` or pass it on stdin with `--prompt -`. Native shortcuts
+(`--base`, `--commit`, `--uncommitted`) omit the brief.
+
+The command prints the review directory
 and report. A nonzero exit means there is no finished review. Inspect
 `run.log` and any partial report in that directory. Blocked reviewer actions are listed at the end
 of the report. Source changes during a review invalidate its result.
 
-Use `--delegate` for Gemini or a native Grok review in T3. Claude and Codex
-use the CLI by default. To delegate either one on request, add
-`--delegate --prompt <file>` or pipe the prompt to `--delegate --prompt -`.
+Add `--delegate` for Gemini, Grok in T3, or Claude and Codex on request.
 Send the prepared `prompt.md` through the host. Save the finished report in
 `<directory>/report.md`. Run `peer-review --check <directory>` when the delegate
 stops. This releases the reservation even when no report arrived.

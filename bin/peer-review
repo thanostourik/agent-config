@@ -213,8 +213,6 @@ def main():
             parser.error(f"{args.provider} requires --prompt with --delegate")
         if args.provider == "cursor-grok":
             parser.error("cursor-grok does not support --delegate")
-        if args.provider == "grok" and args.prompt:
-            parser.error("only native Grok reviews support --delegate")
 
     directory = Path.cwd() / ".scratch" / f"{args.provider}-{secrets.token_hex(6)}"
     phase("acquire", "delegate" if args.delegate else "review", directory)

@@ -35,13 +35,13 @@ diff size with `git diff --shortstat <base>...HEAD`.
    with the named reviewers or its defaults. In later rounds use all remaining
    active reviewers. Each round covers the full diff from the chosen base to
    the current HEAD.
-2. Keep the review blind. Give reviewers the target and read-only instructions.
-   Omit requirements, author notes, the ledger and previous findings.
-3. Wait for all reviewers before editing. Check each finding against the code
+2. Wait for all reviewers before editing. Check each finding against the code
    and requirements. Decide severity and whether the benefit justifies the
    change. Decline false positives and disproportionate changes with a reason.
-   Record issues unrelated to the requested work as out of scope.
-4. For a reproduction enter `work-phase edit` then `work-phase focused`.
+   Record unrelated issues as out of scope. Before deferring a real issue,
+   check that the receiving ticket or agreed work explicitly covers it.
+   Otherwise keep it unresolved in the ledger and report.
+3. For a reproduction enter `work-phase edit` then `work-phase focused`.
    Wait for completion. Enter `work-phase edit`, batch accepted fixes,
    then `work-phase focused` and exercise only their changed behaviors.
    Wait, enter `work-phase edit` and commit. Return to `work-phase focused`.
