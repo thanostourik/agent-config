@@ -28,6 +28,7 @@ User choices override these defaults.
 ## Run one review
 
 Include the exact target, the caller's question and read-only instructions.
+For uncommitted changes, include untracked files.
 Reviewers inspect code and existing evidence, leaving checks, edits and
 further delegation to the caller.
 
