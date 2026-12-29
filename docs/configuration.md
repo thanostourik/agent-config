@@ -42,7 +42,7 @@ change. Copying an unchanged value pins it across future updates.
 | --- | --- |
 | `default_provider` | `inherit` uses the current session's provider, model and effort. |
 | `providers.<name>` | Supplies the shared model and effort when a provider is selected by name. |
-| `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus 5.5 at high effort. |
+| `skills.depatch.defaults` | Plain `depatch` follows `default_provider`. With the shipped settings, `depatch with claude` uses Claude Opus at medium effort. |
 | `skills.create-project-verification-skill.defaults` | Planners and recorders use Claude Sonnet 5.5 at medium effort. |
 | `skills.maintain-project-verification-skill.defaults` | Repair recorders use Claude Sonnet 5.5 at medium effort. |
 
@@ -56,6 +56,7 @@ Each skill listed above accepts `provider`, `model` and `effort`.
 - An explicit request wins for that run.
 
 Peer review picks providers from its [reviewer list](#change-a-skill-default).
+Claude peer reviews use high effort by default.
 To customize one named reviewer, set `model` or `effort` under
 `skills.peer-review.defaults.providers.<name>`. Named depatch requests
 use `skills.depatch.defaults.providers.<name>` when present.
