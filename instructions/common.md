@@ -18,8 +18,7 @@
   with a proposal, wait until I explicitly ask you to implement it.
 - Stay within the requested scope. Avoid unrelated cleanup and features.
 - Follow the agreed plan. Ask before changing scope, behavior, architecture, dependencies,
-  or the agreed approach. Make routine implementation decisions yourself, following
-  repository conventions for naming, file placement, and patterns.
+  or the agreed approach. Make routine implementation decisions yourself.
 - Investigate what you can yourself before asking me. Ask me for decisions, not information
   you can find.
 - Never revert, overwrite, or commit my uncommitted local work without asking me first.
@@ -62,7 +61,9 @@
 - Always strive for concise, simple solutions. Channel "yagni" energy unless told otherwise.
 - If a problem can be solved in a simpler way, propose it.
 - Don't be scared to propose bold ideas if they can meaningfully benefit our work.
-- Match the surrounding code's style, naming, and patterns.
+- Follow established conventions for style, naming and organization. Reuse existing
+  patterns when they fit the problem. An existing implementation alone doesn't
+  justify repeating a design decision.
 - Avoid unnecessary wrappers, abstractions, and speculative configuration.
 - Only catch errors you can actually handle (user input, external calls, I/O). Let the rest
   propagate.
