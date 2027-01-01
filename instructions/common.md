@@ -17,8 +17,7 @@
 - Questions and design discussions are never authorization to implement. Even if I agree
   with a proposal, wait until I explicitly ask you to implement it.
 - Stay within the requested scope. Avoid unrelated cleanup and features.
-- Follow the agreed plan. Ask before changing scope, behavior, architecture, dependencies,
-  or the agreed approach. Make routine implementation decisions yourself.
+- Ask before changing scope, behavior, architecture, dependencies, or the agreed approach.
 - Investigate what you can yourself before asking me. Ask me for decisions, not information
   you can find.
 - Never revert, overwrite, or commit my uncommitted local work without asking me first.
