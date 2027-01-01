@@ -8,31 +8,23 @@ description: Use when the user asks for "tourik mode".
 Run only when the user asks for tourik mode. It means: "I'm not watching. Own
 the work until the PR is ready for me to merge. Never merge it."
 
-## What this mode allows
-
-On top of the active instructions, you may rebase your own branch onto its
-base and apply the simplifications in step 4 without asking again.
-
-## Stay active
-
-Keep working through step 6 without waiting for another prompt. When waiting
+You may rebase your own branch onto its base and apply the simplifications
+in step 4 without asking again. Keep working through the report. When waiting
 for PR checks, end the turn only if the harness has registered a watch that
 will resume the work automatically.
 
 ## Steps
 
-1. **Intent.** Find what the change must do:
-   - When the user gives a Jira ticket, read it.
-   - Otherwise take it from the user's request, or from the plan this branch
-     added in `.plans/`.
-
-   If the goal is ambiguous in a way that changes the result, ask. If the
-   intent has no clear acceptance criteria, write 3 to 5 checkable criteria
-   to `.scratch/<branch>/criteria.md`.
+1. **Intent.** Read the original request, relevant tickets and agreed design
+   (including any branch plan in `.plans/`) together. Identify what this PR
+   must prove. An assignment can span tickets. A PR can cover part of one. Leave a
+   requirement for later only if the agreed work explicitly covers it.
+   Ask if ambiguity changes the result.
 2. **Implement.** Run `work-phase start` in the app checkout. Follow the
    phase commands in [peer-review-loop](../peer-review-loop/SKILL.md).
    For bugs enter `work-phase focused`, reproduce, wait and return to
-   `work-phase edit`. Implement the smallest change.
+   `work-phase edit`. Use the simplest solution
+   that preserves the agreed scope and architecture.
 3. **Check the change.** Enter `work-phase focused` for focused checks using
    "How to verify". Wait, enter `work-phase edit` and commit. Reserve regression for step 5.
 4. **Review.** Run one `peer-review-loop`. After two rounds with fixes,
@@ -45,12 +37,11 @@ will resume the work automatically.
 5. **Ready gate.** After review, follow "Verify the result" in
    `peer-review-loop` once. Update the PR with `file-pr`. All of this
    must hold on the latest commit:
-   - Every intended behavior has proof.
+   - Every outcome this PR owns has proof.
    - If the PR has relevant CI checks, they have passed. Investigate failures,
      fix those caused by this change and report unrelated failures separately.
      If there are no relevant checks, move on.
-   - Every review finding is fixed, declined with a written reason, or
-     recorded as `out of scope` by `peer-review-loop`.
+   - No defect this PR introduces or must address remains unresolved.
    - The PR has no conflicts with its base. If it has, rebase with the
      `modernize` skill and redo the proof the rebase could change.
 
@@ -59,8 +50,7 @@ will resume the work automatically.
    - the PR link, and whether it is still a draft
    - the proof
    - decisions and assumptions that affected the result
-   - the declined findings, with reasons
-   - follow-ups: the out-of-scope findings
+   - declined findings with reasons and out-of-scope follow-ups
    - when `depatch` ran, its verdict, what you applied and what you left open
 
 ## How to verify
@@ -93,22 +83,14 @@ Never fall back to a shared instance or the developer's default stack.
 
 ## When to ask
 
-Ask only when you are blocked:
-
-- the change cannot be proven
-- proof requires running the app and the project has no isolated way to do it
-- a launch fails, or the Doctor check refuses
-- the ready gate cannot pass
-- the next step is destructive, touches other branches, or changes an
-  external system beyond the authorized workflow
-- the goal is ambiguous in a way that changes the result
-- another PR makes this one obsolete
+Ask only when blocked. Besides the cases above, ask if
+you cannot prove the change or pass the ready gate, another PR makes this one
+obsolete, or the next step is destructive, touches other branches or changes
+an external system beyond the authorized workflow.
 
 Ask through the harness's question tool, so the thread shows that it is
 waiting. Put all the context into the question, and list the options with your
 recommendation first.
-
-Decide everything else alone.
 
 If there is no question tool, or no answer comes back, leave the PR open and
 start your final message with the question.
